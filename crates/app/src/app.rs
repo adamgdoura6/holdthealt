@@ -35,6 +35,7 @@ use crate::{
 const FRAME: usize = 1;
 const RESTORE_CLIPBOARD: usize = 2;
 const END_JOINING: usize = 3;
+const HELD: usize = 4;
 
 /// Long enough for a slow app to read the clipboard after Ctrl+V.
 const RESTORE_AFTER_MS: u32 = 700;
@@ -83,6 +84,8 @@ struct App {
     languages: Vec<String>,
     jobs: Sender<Job>,
     session: Session,
+    /// The shortcut is down, but not yet for long enough to start listening.
+    holding: bool,
     listening: Option<Listening>,
     finished: Option<Finished>,
     borrowed: Option<Borrowed>,
@@ -109,6 +112,7 @@ pub fn run() -> Result<(), String> {
         languages: Vec::new(),
         jobs,
         session: Session::default(),
+        holding: false,
         listening: None,
         finished: None,
         borrowed: None,
@@ -139,6 +143,11 @@ impl App {
             Event::Key(KeyEvent::Cancel) => self.cancel(),
             Event::Key(KeyEvent::Input) | Event::Click => self.session.input(),
             Event::Timer(FRAME) => self.frame(),
+            Event::Timer(HELD) => {
+                if self.stop_holding() {
+                    self.listen();
+                }
+            }
             Event::Timer(RESTORE_CLIPBOARD) => self.give_clipboard_back(),
             Event::Timer(END_JOINING) => {
                 self.window.stop_timer(END_JOINING);
@@ -179,7 +188,22 @@ impl App {
     }
 
     fn press(&mut self) {
-        keys::keep_start_closed();
+        let hold = self.settings.shortcut.hold();
+        if hold.is_zero() {
+            return self.listen();
+        }
+        self.holding = true;
+        self.window.start_timer(HELD, hold.as_millis() as u32);
+    }
+
+    /// Whether the shortcut was still waiting to be held long enough.
+    fn stop_holding(&mut self) -> bool {
+        self.window.stop_timer(HELD);
+        std::mem::take(&mut self.holding)
+    }
+
+    fn listen(&mut self) {
+        keys::keep_menus_closed();
         if self.languages.is_empty() {
             return self.tray.notify("Still starting. Try again in a moment.");
         }
@@ -198,6 +222,10 @@ impl App {
     }
 
     fn release(&mut self) {
+        if self.stop_holding() {
+            // Only a tap, which may have moved to a menu.
+            return self.session.input();
+        }
         let Some(listening) = self.listening.take() else { return };
         let Some(id) = self.session.release(listening.since.elapsed().as_secs_f32()) else {
             listening.recording.discard();
@@ -218,6 +246,7 @@ impl App {
     }
 
     fn cancel(&mut self) {
+        self.stop_holding();
         self.session.cancel();
         if let Some(listening) = self.listening.take() {
             listening.recording.discard();

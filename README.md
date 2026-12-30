@@ -1,6 +1,6 @@
 # Undertone
 
-Dictation for Windows that stays on your PC. Hold **Ctrl + Win**, speak, let go, and the text appears at your cursor.
+Dictation for Windows that stays on your PC. Hold the **left Alt** key, speak, let go, and the text appears at your cursor.
 No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
 [TinyDictate](https://github.com/caliperdynamics/TinyDictate) for the Mac.
 
@@ -9,6 +9,7 @@ No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush
 ## Use
 
 - Undertone lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
+- Alt+Tab, AltGr and a quick tap of Alt work as usual. Listening starts once Alt is held for a moment.
 - Press any other key while holding the shortcut to cancel.
 - If you type, click or switch windows before the text arrives, nothing is pasted. Choose **Copy last dictation**.
 - It does not work while an app running as administrator is in front: Windows hides the keyboard from it.

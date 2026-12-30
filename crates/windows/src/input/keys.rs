@@ -15,8 +15,9 @@ pub fn modifier_held() -> bool {
     [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| is_down(k.0))
 }
 
-/// Windows opens Start when Win is released with nothing pressed in between. This counts as something.
-pub fn keep_start_closed() {
+/// Windows opens Start when Win is released with nothing pressed in between, and apps open their menus after Alt.
+/// This counts as something.
+pub fn keep_menus_closed() {
     send(&[(NO_KEY, false), (NO_KEY, true)]);
 }
 

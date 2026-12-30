@@ -17,7 +17,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), microphone: None, shortcut: Shortcut::CtrlWin, sounds: true }
+        Settings { language: "en".into(), microphone: None, shortcut: Shortcut::default(), sounds: true }
     }
 }
 

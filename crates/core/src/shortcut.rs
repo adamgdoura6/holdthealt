@@ -1,31 +1,46 @@
 //! Hold-to-talk detection from raw key events. Key codes are Windows virtual keys.
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 const L_CTRL: u32 = 0xA2;
 const R_CTRL: u32 = 0xA3;
+const L_ALT: u32 = 0xA4;
 const L_WIN: u32 = 0x5B;
 const R_WIN: u32 = 0x5C;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Shortcut {
+    /// Only the left one: on many keyboards the right one is AltGr, which types characters.
     #[default]
+    LeftAlt,
     CtrlWin,
     RightCtrl,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 2] = [Shortcut::CtrlWin, Shortcut::RightCtrl];
+    pub const ALL: [Shortcut; 3] = [Shortcut::LeftAlt, Shortcut::CtrlWin, Shortcut::RightCtrl];
 
     pub fn label(self) -> &'static str {
         match self {
+            Shortcut::LeftAlt => "Left Alt",
             Shortcut::CtrlWin => "Ctrl + Win",
             Shortcut::RightCtrl => "Right Ctrl",
         }
     }
 
+    /// How long it must be held before listening starts. Alt alone also begins Alt+Tab, and a tap opens menus.
+    pub fn hold(self) -> Duration {
+        match self {
+            Shortcut::LeftAlt => Duration::from_millis(200),
+            Shortcut::CtrlWin | Shortcut::RightCtrl => Duration::ZERO,
+        }
+    }
+
     fn uses(self, key: u32) -> bool {
         match self {
+            Shortcut::LeftAlt => key == L_ALT,
             Shortcut::CtrlWin => matches!(key, L_CTRL | R_CTRL | L_WIN | R_WIN),
             Shortcut::RightCtrl => key == R_CTRL,
         }
@@ -34,6 +49,7 @@ impl Shortcut {
     fn held(self, down: &[u32]) -> bool {
         let any = |keys: [u32; 2]| keys.iter().any(|k| down.contains(k));
         match self {
+            Shortcut::LeftAlt => down.contains(&L_ALT),
             Shortcut::CtrlWin => any([L_CTRL, R_CTRL]) && any([L_WIN, R_WIN]),
             Shortcut::RightCtrl => down.contains(&R_CTRL),
         }
@@ -120,6 +136,20 @@ mod tests {
     #[test]
     fn does_not_start_while_another_key_is_held() {
         assert_eq!(run(Shortcut::CtrlWin, &[(0x10, true), (L_CTRL, true), (L_WIN, true)]), [Input]);
+    }
+
+    #[test]
+    fn left_alt_leaves_other_shortcuts_alone() {
+        const TAB: u32 = 0x09;
+        const R_ALT: u32 = 0xA5;
+        let run = |keys: &[(u32, bool)]| run(Shortcut::LeftAlt, keys);
+        assert_eq!(run(&[(L_ALT, true), (L_ALT, true), (L_ALT, false)]), [Press, Release]);
+        assert_eq!(
+            run(&[(L_ALT, true), (TAB, true), (TAB, false), (TAB, true), (L_ALT, false)]),
+            [Press, Cancel, Input]
+        );
+        assert_eq!(run(&[(L_CTRL, true), (R_ALT, true), (R_ALT, false), (L_CTRL, false)]), [Input, Input], "AltGr");
+        assert_eq!(run(&[(L_CTRL, true), (L_ALT, true)]), [Input], "Ctrl+Alt");
     }
 
     #[test]
