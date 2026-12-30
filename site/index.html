@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>HoldTheAlt for Windows</title>
+<meta name="claude:search" content="Download page for HoldTheAlt, a free dictation app for Windows. Visitors hold the Alt key to watch sample words appear, or turn on their microphone and dictate into the page for real in English, Russian or Ukrainian. Bright yellow first screen, black and white below, with the full language list and common questions. A product landing page.">
+<meta name="description" content="Free dictation for Windows. Hold Alt, speak, and your words appear at the cursor. Works offline, in 75 languages.">
+<style>
+:root{--sun:#ffd43b;--ink:#111;--soft:#5a5a5a;--line:#dcdcdc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:#fff;color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-weight:700;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.2vw,60px)}h2{font-size:clamp(28px,3.4vw,40px)}p{margin:0;max-width:62ch}
+a{color:inherit;text-underline-offset:3px}:focus-visible{outline:3px solid #111;outline-offset:3px;border-radius:6px}
+.band{padding:clamp(48px,7vw,96px) max(5vw,18px)}.band>*,header>*{max-width:1160px;margin-inline:auto}
+.sun{background:var(--sun)}
+header{background:var(--sun);padding:18px max(5vw,18px) 0}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px}nav b{display:flex;align-items:center;gap:10px;margin-right:auto;font-size:19px}nav a{padding:10px 0}
+.mark{width:30px}.mark path,.cap path{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}.mark path{stroke-width:2.6}
+.hero{padding-top:clamp(32px,5vw,64px)}
+.hero>div{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,5vw,72px);align-items:center}
+.hero p{font-size:20px;margin-top:18px;max-width:36ch}
+.get{display:inline-block;margin-top:28px;background:#111;color:#fff;text-decoration:none;font-weight:600;font-size:19px;padding:15px 28px;border-radius:10px}.get:hover{background:#333}
+.hero .note{font-size:15px;margin-top:14px;max-width:44ch}
+.win{background:#fff;border-radius:12px;box-shadow:0 24px 50px -18px #7a5b0066,0 0 0 1px #0000001f;height:290px;display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;font-size:14px;color:var(--soft);border-bottom:1px solid #eee}.bar svg{width:74px;stroke:#444;fill:none}
+#text{flex:1;padding:20px 24px;font-size:clamp(19px,2vw,23px);line-height:1.5;overflow-y:auto;overflow-wrap:anywhere}
+#caret{display:inline-block;width:2px;height:1.15em;background:#111;vertical-align:-.2em;margin-left:1px;animation:blink 1.06s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.cap{display:block;width:162px;height:39px;margin:0 auto 18px;opacity:0;transform:scale(.4);transition:.18s}.on .cap{opacity:1;transform:none}.cap rect{fill:#000}.cap path{stroke-width:1.6}
+.press{display:flex;align-items:center;gap:22px;margin-top:26px}
+#key{flex:none;width:132px;height:92px;border:0;border-radius:14px;background:#111;padding:0 0 10px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#key span{display:grid;place-items:end start;height:82px;padding:12px 16px;border-radius:14px 14px 12px 12px;background:#fff;border:2px solid #111;font:600 24px/1 "Segoe UI",system-ui,sans-serif;color:#111;transition:transform .07s}.on #key span{transform:translateY(7px)}
+.press p{margin:0;font-size:16px}
+.press>div{flex:1}[hidden]{display:none!important}
+#try{min-height:44px;margin-top:10px;padding:8px 18px;border:2px solid #111;border-radius:10px;background:none;font-family:inherit;font-size:16px;font-weight:600;color:#111;cursor:pointer}#try:hover{background:#ffffff80}#try:disabled{opacity:.7;cursor:default}
+#choose{display:block;margin-top:10px;font-size:16px}select{min-height:44px;margin-left:6px;padding:6px 10px;border:2px solid #111;border-radius:10px;background:#fff;font:inherit;color:#111}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}.three h2{font-size:26px;margin-bottom:10px}
+.dark{background:#111;color:#fff}.dark p{margin-top:16px;color:#cfcfcf}
+.langs{list-style:none;padding:0;margin-top:32px;columns:5 170px;column-gap:28px;color:#fff}.langs li{break-inside:avoid;padding:3px 0}.langs small{display:block;font-size:13px;line-height:1.35;color:#b0b0b0}
+.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 64px}
+summary{cursor:pointer;font-weight:600;font-size:19px;padding:16px 0}details{border-bottom:1px solid var(--line)}details p{padding-bottom:20px;color:#333}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}.last h2{margin-bottom:4px}.last footer{margin-top:56px}
+@media(max-width:820px){.hero>div,.faq,.three{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><nav><b><svg class="mark" viewBox="-16 -16 32 32" aria-hidden="true"><circle r="15.5"/><path d="M-11 0C-9 4-7 5-5.500 2.500S-3-6.500-.5-6 2 6.500 4.500 6.500 7.500-2 11 0"/></svg>HoldTheAlt</b><a href="#languages">Languages</a><a href="#questions">Questions</a><a href="https://github.com/adamgdoura6/holdthealt">GitHub</a></nav></header>
+<main>
+<section class="band sun hero"><div>
+<div>
+<h1>Hold Alt and talk. Your words get typed.</h1>
+<p>Free dictation for Windows. It types at your cursor, in the app you are already using.</p>
+<a class="get" href="https://github.com/adamgdoura6/holdthealt/releases/latest/download/HoldTheAlt-Setup.exe">Download for Windows</a>
+<p class="note">38 MB, Windows 10 or 11. The app is new and not signed yet, so Windows may warn you. Choose More info, then Run anyway.</p>
+</div>
+<div id="demo">
+<div class="win"><div class="bar"><span>Notes</span><svg viewBox="0 0 74 12" aria-hidden="true"><path d="M2 6h10M33 1h9v10h-9zM62 1l10 10M72 1L62 11"/></svg></div>
+<div id="text"><span id="words">Hold Alt and watch this space.</span><span id="caret"></span></div>
+<svg class="cap" viewBox="-54 -13 108 26" aria-hidden="true"><rect x="-54" y="-13" width="108" height="26" rx="13"/><path id="wave" d="M-44 0H44"/></svg></div>
+<div class="press"><button id="key" aria-label="Hold Alt to talk"><span>Alt</span></button><div><p id="hint" role="status">Hold it to see a sample. To dictate for real, turn on your microphone.</p>
+<button id="try">Try it with your voice</button><label id="choose" hidden>I will speak <select id="language"><option value="en">English</option><option value="ru">Russian</option><option value="uk">Ukrainian</option></select></label></div></div>
+<p class="note">Trying it downloads 35 MB once. It runs inside this page, and your voice is never sent anywhere.</p>
+</div>
+</div></section>
+<section class="band"><div class="three">
+<div><h2>Your voice stays on your PC</h2><p>Speech is recognised on your own computer and never saved or sent. The app only goes online to download a language you pick.</p></div>
+<div><h2>Words appear as you speak</h2><p>They show up a word or so behind you, and the ending is tidied when you let go. Nowhere to type? They appear just above the bottom of the screen.</p></div>
+<div><h2>Your names, spelled right</h2><p>Add people, products and jargon to your own word list, and the app listens out for them.</p></div>
+</div></section>
+<section class="band dark" id="languages"><h2>75 languages, and variants of many</h2><p>English, Russian and Ukrainian come with the app. Pick any other from the menu. It downloads once, 30 to 40 MB, and then works offline.</p><ul class="langs"><li>Afrikaans</li><li>Albanian</li><li>Amharic</li><li>Arabic <small>Algeria, Egypt, Gulf, Iraq, Levant, Libya, Mauritania, Morocco, Sudan, Tunisia, Yemen</small></li><li>Armenian</li><li>Assamese</li><li>Azerbaijani</li><li>Bashkir</li><li>Belarusian</li><li>Bengali</li><li>Bosnian</li><li>Bulgarian</li><li>Burmese</li><li>Cantonese</li><li>Chinese <small>Simplified, Traditional</small></li><li>Croatian</li><li>Czech</li><li>Danish</li><li>Dutch</li><li>English</li><li>Estonian</li><li>Finnish</li><li>French</li><li>Georgian</li><li>German</li><li>Greek</li><li>Gujarati</li><li>Hebrew</li><li>Hindi <small>Devanagari only</small></li><li>Hungarian</li><li>Icelandic</li><li>Indonesian</li><li>Italian</li><li>Japanese <small>Hiragana, Katakana</small></li><li>Kannada</li><li>Kazakh</li><li>Khmer</li><li>Korean</li><li>Kurdish <small>Kurmanji, Sorani</small></li><li>Kyrgyz</li><li>Lao</li><li>Latvian</li><li>Lithuanian</li><li>Macedonian</li><li>Malay</li><li>Malayalam</li><li>Marathi <small>Devanagari only</small></li><li>Mongolian</li><li>Norwegian <small>Bokmål, Nynorsk</small></li><li>Odia</li><li>Persian</li><li>Polish</li><li>Portuguese</li><li>Punjabi</li><li>Romanian</li><li>Russian</li><li>Serbian <small>Cyrillic, Latin</small></li><li>Sinhala</li><li>Slovak</li><li>Slovenian</li><li>Spanish</li><li>Swedish</li><li>Tajik</li><li>Tamil</li><li>Tatar</li><li>Telugu</li><li>Thai</li><li>Turkish</li><li>Turkmen</li><li>Ukrainian</li><li>Urdu</li><li>Uzbek <small>Cyrillic, Latin, Latin, with Russian</small></li><li>Vietnamese</li></ul></section>
+<section class="band" id="questions"><div class="faq"><h2>Questions</h2><div>
+<details open><summary>Is it really free?</summary><p>Yes. There is no account, trial or word limit, and the code is open source under the GPL 3.0 licence.</p></details>
+<details><summary>Why does Windows warn me?</summary><p>Windows warns about apps from publishers it doesn’t know yet, and this one isn’t signed. You can read the source code and compare your download with the checksum on <a href="https://github.com/adamgdoura6/holdthealt/releases/latest">the release page</a>.</p></details>
+<details><summary>Do Alt+Tab and other Alt shortcuts still work?</summary><p>Yes. Listening only starts once left Alt is held for a moment. You can also switch to Ctrl + Win or right Ctrl.</p></details>
+<details><summary>Can I mix languages?</summary><p>Not in one go. You choose one language at a time from the icon beside the clock.</p></details>
+<details><summary>Is there anywhere it doesn’t work?</summary><p>In apps running as administrator, because Windows hides the keyboard from other apps there. It is also an early version, so please <a href="https://github.com/adamgdoura6/holdthealt/issues">report anything odd</a>.</p></details>
+<details><summary>How do I remove it?</summary><p>Uninstall it from Settings, Apps, like any other app.</p></details>
+</div></div></section>
+<section class="band sun last"><h2>Give your fingers a rest</h2><div><a class="get" href="https://github.com/adamgdoura6/holdthealt/releases/latest/download/HoldTheAlt-Setup.exe">Download for Windows</a></div>
+<footer><a href="speech/NOTICES.txt">Licences</a><a href="https://github.com/adamgdoura6/holdthealt">Source code</a><a href="https://github.com/adamgdoura6/holdthealt/releases">All versions</a><span>Speech recognition by <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></span><span>Inspired by <a href="https://github.com/caliperdynamics/TinyDictate">TinyDictate</a> for Mac</span></footer></section>
+</main>
+<script src="demo.js"></script>
+</body>
+</html>

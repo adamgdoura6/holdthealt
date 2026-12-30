@@ -2,3 +2,6 @@
 /models/*
 /dist
 *.log
+/site/speech/*.bin
+/site/speech/*.wasm
+/site/speech/*.txt
