@@ -57,7 +57,13 @@ fn shown(done: &str, open: &[Word]) -> LiveText {
     let settled = &open[..open.len().saturating_sub(1)];
     if !settled.is_empty() {
         append(&mut steady, settled);
-        steady.truncate(steady.trim_end_matches(['.', '…', '!', '?', ',', ':', ';', ' ']).len());
+        steady.truncate(
+            steady
+                .trim_end_matches([
+                    '.', '…', '!', '?', ',', ':', ';', '。', '，', '？', '！', '、', '،', '؟', '۔', '।', ' ',
+                ])
+                .len(),
+        );
     }
     LiveText { all, steady }
 }

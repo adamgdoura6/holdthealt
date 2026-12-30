@@ -12,15 +12,17 @@ pub fn join(previous: &str, next: &str) -> String {
 }
 
 fn needs_space(previous: char, first: char) -> bool {
-    let closed =
-        previous.is_whitespace() || first.is_whitespace() || "([{“".contains(previous) || ",.?!;:)]}”".contains(first);
+    let closed = previous.is_whitespace()
+        || first.is_whitespace()
+        || "([{“".contains(previous)
+        || ",.?!;:)]}”،؛؟।۔".contains(first);
     !closed && wide_script(previous, first).unwrap_or(true)
 }
 
 fn ends_sentence(text: &str) -> bool {
     text.trim_end()
         .trim_end_matches(['\'', '"', '”', '’', ')', ']', '}', '）', '】', '」', '』', '》'])
-        .ends_with(['.', '?', '!', '。', '？', '！', '；', '：'])
+        .ends_with(['.', '?', '!', '。', '？', '！', '；', '：', '։'])
 }
 
 fn set_first_case(text: &str, sentence_start: bool) -> String {
@@ -28,7 +30,9 @@ fn set_first_case(text: &str, sentence_start: bool) -> String {
         return text.into();
     };
     let (head, tail) = (&text[..at], &text[at + letter.len_utf8()..]);
-    if sentence_start && letter.is_lowercase() {
+    // Georgian has capitals in Unicode, but sentences do not start with them.
+    let georgian = matches!(letter, 'ა'..='ჿ');
+    if sentence_start && letter.is_lowercase() && !georgian {
         format!("{head}{}{tail}", letter.to_uppercase())
     } else if !sentence_start && letter.is_uppercase() && starts_clause(&text[at..]) {
         format!("{head}{}{tail}", letter.to_lowercase())
@@ -73,6 +77,7 @@ mod tests {
             ("je crois", "Qu'il vient", " qu'il vient"),
             ("wait", ", what", ", what"),
             ("你好", "吗", "吗"),
+            ("კი.", "არა", " არა"),
         ] {
             assert_eq!(join(previous, next), want, "{previous:?} + {next:?}");
         }
