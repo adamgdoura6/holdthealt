@@ -1,6 +1,6 @@
 //! Writes the capsule's states over a white and a dark strip, as a PPM picture.
-//! `cargo run -p undertone-core --example capsule -- out.ppm`
-use undertone_core::capsule::{Capsule, Frame, Mode};
+//! `cargo run -p holdthealt-core --example capsule -- out.ppm`
+use holdthealt_core::capsule::{Capsule, Frame, Mode};
 
 fn main() {
     let scaling = 3.0;

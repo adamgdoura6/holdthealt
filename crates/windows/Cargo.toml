@@ -1,12 +1,12 @@
 [package]
-name = "undertone-windows"
-description = "Undertone's Windows parts: keyboard, microphone, pasting, tray and indicator"
+name = "holdthealt-windows"
+description = "HoldTheAlt's Windows parts: keyboard, microphone, pasting, tray and indicator"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-undertone-core.workspace = true
+holdthealt-core.workspace = true
 windows = { version = "0.101", features = [
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",

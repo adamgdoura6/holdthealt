@@ -1,7 +1,7 @@
 //! The app's hidden window and message loop.
 use std::{cell::RefCell, collections::VecDeque, ops::ControlFlow, sync::OnceLock};
 
-use undertone_core::shortcut::KeyEvent;
+use holdthealt_core::shortcut::KeyEvent;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -62,14 +62,14 @@ impl Window {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: GetModuleHandleW(None)?.into(),
-                lpszClassName: w!("Undertone"),
+                lpszClassName: w!("HoldTheAlt"),
                 ..Default::default()
             };
             RegisterClassW(&class);
             CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 class.lpszClassName,
-                w!("Undertone"),
+                w!("HoldTheAlt"),
                 WS_POPUP,
                 0,
                 0,

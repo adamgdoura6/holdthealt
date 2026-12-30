@@ -1,4 +1,4 @@
-# Undertone
+# HoldTheAlt
 
 Dictation for Windows that stays on your PC. Hold the **left Alt** key, speak, let go, and the text appears at your cursor.
 No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
@@ -9,7 +9,7 @@ It is not signed yet, so Windows may warn you: choose **More info > Run anyway**
 
 ## Use
 
-- Undertone lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
+- HoldTheAlt lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
 - Alt+Tab, AltGr and a quick tap of Alt work as usual. Listening starts once Alt is held for a moment.
 - Words appear at the cursor while you speak, a word or so behind you, and the ending is corrected when you let go. If
   there is nowhere to type, they appear above the capsule instead. Turn this off with **Show words while speaking**.
@@ -18,13 +18,13 @@ It is not signed yet, so Windows may warn you: choose **More info > Run anyway**
 - It does not work while an app running as administrator is in front: Windows hides the keyboard from it.
 
 To update, run the newer installer. To remove it, use Settings > Apps. Your settings and vocabulary stay in
-`%APPDATA%\Undertone` until you delete them.
+`%APPDATA%\HoldTheAlt` until you delete them.
 
 ## Privacy
 
-Audio is only held in memory and is never saved. To spell names correctly, Undertone reads the title of the window you
+Audio is only held in memory and is never saved. To spell names correctly, HoldTheAlt reads the title of the window you
 are in and up to 500 characters before the cursor, except in password fields. None of it leaves your PC or is saved. The
-log (`%LOCALAPPDATA%\Undertone\undertone.log`) records timings and errors, never your words.
+log (`%LOCALAPPDATA%\HoldTheAlt\holdthealt.log`) records timings and errors, never your words.
 
 ## Build
 
@@ -32,11 +32,11 @@ You need [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv run --no-project scripts/fetch_models.py
-cargo run --release -p undertone
+cargo run --release -p holdthealt
 ```
 
 `crates/core` holds everything that does not need Windows and can be tested anywhere with
-`cargo test -p undertone-core --release`. `crates/windows` talks to Windows, and `crates/app` ties them together.
+`cargo test -p holdthealt-core --release`. `crates/windows` talks to Windows, and `crates/app` ties them together.
 
 ## Licence
 

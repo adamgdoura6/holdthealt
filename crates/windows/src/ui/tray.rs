@@ -1,5 +1,5 @@
 //! The icon beside the clock and its menu.
-use undertone_core::capsule::icon;
+use holdthealt_core::capsule::icon;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, WPARAM},
@@ -45,7 +45,7 @@ impl Tray {
         data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         data.uCallbackMessage = WM_TRAY;
         data.hIcon = self.icon;
-        copy(&mut data.szTip, "Undertone");
+        copy(&mut data.szTip, "HoldTheAlt");
         let _ = unsafe { Shell_NotifyIconW(NIM_ADD, &data) };
     }
 
@@ -53,7 +53,7 @@ impl Tray {
         let mut data = self.data();
         data.uFlags = NIF_INFO;
         data.dwInfoFlags = NIIF_NONE | NIIF_NOSOUND;
-        copy(&mut data.szInfoTitle, "Undertone");
+        copy(&mut data.szInfoTitle, "HoldTheAlt");
         copy(&mut data.szInfo, message);
         let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) };
     }

@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -25,28 +29,29 @@ jobs:
       - run: cargo clippy --release --workspace --all-targets --no-deps --locked -- -D warnings
       # --nocapture prints how long recognition took on this machine.
       - run: cargo test --release --workspace --locked -- --nocapture
-      - run: cargo build --release --locked -p undertone
+        timeout-minutes: 10
+      - run: cargo build --release --locked -p holdthealt
       - name: Collect the app
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist/Undertone/models, dist/Undertone/licenses
-          Copy-Item target/release/undertone.exe dist/Undertone/Undertone.exe
-          Copy-Item models/en-ru-uk.tzf, models/silero_vad.onnx dist/Undertone/models
-          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md dist/Undertone
-          Copy-Item vendor/tinyasr/LICENSE dist/Undertone/licenses/tinyasr-LICENSE.txt
+          New-Item -ItemType Directory -Force dist/HoldTheAlt/models, dist/HoldTheAlt/licenses
+          Copy-Item target/release/holdthealt.exe dist/HoldTheAlt/HoldTheAlt.exe
+          Copy-Item models/en-ru-uk.tzf, models/silero_vad.onnx dist/HoldTheAlt/models
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md dist/HoldTheAlt
+          Copy-Item vendor/tinyasr/LICENSE dist/HoldTheAlt/licenses/tinyasr-LICENSE.txt
       - name: Make the installer
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "undertone" }).version
-          & $iscc /Qp "/DVersion=$version" installer/undertone.iss
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages.Where({ $_.name -eq "holdthealt" }).version
+          & $iscc /Qp "/DVersion=$version" installer/holdthealt.iss
           if ($LASTEXITCODE) { throw "The installer was not built" }
       - name: Install, start, update and uninstall
         shell: pwsh
         run: installer/test.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Undertone-windows-x64
+          name: HoldTheAlt-windows-x64
           path: dist
           if-no-files-found: error

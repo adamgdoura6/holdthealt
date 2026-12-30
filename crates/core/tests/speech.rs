@@ -1,7 +1,7 @@
 //! Real speech through the real model. Get the model first: `uv run scripts/fetch_models.py`.
 use std::{path::Path, time::Instant};
 
-use undertone_core::{
+use holdthealt_core::{
     engine::{Context, DEFAULT_BEAM, Engine, SAMPLE_RATE},
     live::Live,
     text::edit::Edit,

@@ -1,8 +1,8 @@
-# Installs Undertone the way a user would, on a machine that can be thrown away (GitHub's).
+# Installs HoldTheAlt the way a user would, on a machine that can be thrown away (GitHub's).
 $ErrorActionPreference = "Stop"
-$setup = (Get-Item dist/Undertone-Setup-*.exe).FullName
-$folder = "$env:LOCALAPPDATA/Programs/Undertone"
-$log = "$env:LOCALAPPDATA/Undertone/undertone.log"
+$setup = (Get-Item dist/HoldTheAlt-Setup-*.exe).FullName
+$folder = "$env:LOCALAPPDATA/Programs/HoldTheAlt"
+$log = "$env:LOCALAPPDATA/HoldTheAlt/holdthealt.log"
 $run = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Run"
 
 function Install {
@@ -10,10 +10,10 @@ function Install {
     if (-not $p.WaitForExit(90000)) { throw "The installer did not finish" }
     if ($p.ExitCode) { throw "The installer failed with code $($p.ExitCode)" }
 }
-function Entry { (Get-ItemProperty $run).Undertone }
+function Entry { (Get-ItemProperty $run).HoldTheAlt }
 function Start-App {
     Remove-Item $log -ErrorAction Ignore
-    $app = Start-Process "$folder/Undertone.exe" -PassThru
+    $app = Start-Process "$folder/HoldTheAlt.exe" -PassThru
     for ($i = 0; $i -lt 30 -and -not $app.HasExited; $i++) {
         if ((Test-Path $log) -and (Select-String -Quiet "model loaded" $log)) { break }
         Start-Sleep 1
@@ -27,12 +27,12 @@ function Start-App {
 }
 
 Install
-if ((Entry) -ne "`"$((Resolve-Path $folder).Path)\Undertone.exe`"") { throw "Starts with Windows: $(Entry)" }
+if ((Entry) -ne "`"$((Resolve-Path $folder).Path)\HoldTheAlt.exe`"") { throw "Starts with Windows: $(Entry)" }
 $app = Start-App
 "Installed and started"
 
 # The user switched this off in the tray menu. An update must not switch it on again.
-Remove-ItemProperty $run Undertone
+Remove-ItemProperty $run HoldTheAlt
 Install
 if (-not $app.WaitForExit(5000)) { throw "The old copy still runs after an update" }
 if (Entry) { throw "The update switched on starting with Windows" }
@@ -43,5 +43,5 @@ $p = Start-Process "$folder/unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NOREST
 if (-not $p.WaitForExit(60000)) { throw "The uninstaller did not finish" }
 Start-Sleep 3
 if (-not $app.HasExited) { throw "The app still runs after uninstalling" }
-if (Test-Path "$folder/Undertone.exe") { throw "Files were left behind" }
+if (Test-Path "$folder/HoldTheAlt.exe") { throw "Files were left behind" }
 "Uninstalled"

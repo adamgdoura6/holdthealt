@@ -15,6 +15,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
+name = "holdthealt"
+version = "0.1.3"
+dependencies = [
+ "holdthealt-core",
+ "holdthealt-windows",
+ "winresource",
+]
+
+[[package]]
+name = "holdthealt-core"
+version = "0.1.3"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tinyasr",
+]
+
+[[package]]
+name = "holdthealt-windows"
+version = "0.1.3"
+dependencies = [
+ "holdthealt-core",
+ "windows",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -170,32 +196,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "undertone"
-version = "0.1.3"
-dependencies = [
- "undertone-core",
- "undertone-windows",
- "winresource",
-]
-
-[[package]]
-name = "undertone-core"
-version = "0.1.3"
-dependencies = [
- "serde",
- "serde_json",
- "tinyasr",
-]
-
-[[package]]
-name = "undertone-windows"
-version = "0.1.3"
-dependencies = [
- "undertone-core",
- "windows",
-]
 
 [[package]]
 name = "unicode-ident"

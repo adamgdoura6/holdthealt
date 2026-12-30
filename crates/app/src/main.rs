@@ -9,18 +9,18 @@ mod worker;
 
 #[cfg(windows)]
 fn main() {
-    use undertone_windows::system;
+    use holdthealt_windows::system;
 
     if !system::start() {
         return;
     }
     if let Err(e) = app::run() {
         files::log(&format!("stopped: {e}"));
-        system::error(&format!("Undertone could not start.\n\n{e}"));
+        system::error(&format!("HoldTheAlt could not start.\n\n{e}"));
     }
 }
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("Undertone runs on Windows. Here you can test its core: cargo test -p undertone-core --release");
+    eprintln!("HoldTheAlt runs on Windows. Here you can test its core: cargo test -p holdthealt-core --release");
 }

@@ -6,8 +6,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use undertone_core::{shortcut::Shortcut, text::edit::Edit};
-use undertone_windows::{
+use holdthealt_core::{shortcut::Shortcut, text::edit::Edit};
+use holdthealt_windows::{
     input::{
         caret::{self, Place},
         clipboard, keyboard, keys,
@@ -36,7 +36,7 @@ fn pump(milliseconds: u64) {
     }
 }
 
-/// A key as if from a real keyboard: without Undertone's mark.
+/// A key as if from a real keyboard: without HoldTheAlt's mark.
 fn real_key(key: VIRTUAL_KEY, up: bool) {
     let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
     let ki = KEYBDINPUT { wVk: key, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 };
@@ -58,9 +58,15 @@ fn type_text(typed: &str, wanted: &str) {
 
 #[test]
 fn types_while_the_shortcut_is_held() {
+    thread::spawn(|| {
+        thread::sleep(Duration::from_secs(45));
+        eprintln!("the typing test is stuck");
+        std::process::exit(1);
+    });
     let window = Window::new().unwrap();
     let edit = unsafe {
-        let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+        // Without a system menu: tapping Alt would open it, and Windows would wait there for a choice.
+        let style = WS_POPUP | WS_BORDER | WS_VISIBLE;
         CreateWindowExW(WS_EX_TOPMOST, w!("EDIT"), w!(""), style, 50, 50, 500, 200, None, None, None, None).unwrap()
     };
     let _ = unsafe { SetForegroundWindow(edit) };

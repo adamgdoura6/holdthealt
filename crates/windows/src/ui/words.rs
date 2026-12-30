@@ -1,5 +1,5 @@
 //! One line of live words above the capsule. When it gets too long, the oldest words slide off to the left.
-use undertone_core::capsule::bubble;
+use holdthealt_core::capsule::bubble;
 use windows::{
     Win32::{
         Foundation::{COLORREF, POINT, RECT, SIZE},

@@ -1,7 +1,7 @@
 //! Watches for the hold-to-talk shortcut. `RegisterHotKey` cannot report a release, so this is a low-level hook.
 //! It has a thread of its own, because Windows delays all typing until the hook answers.
 //!
-//! While listening, Undertone *takes* the shortcut's keys: other apps are told they were let go. Otherwise text typed
+//! While listening, HoldTheAlt *takes* the shortcut's keys: other apps are told they were let go. Otherwise text typed
 //! while Alt is held would arrive as menu shortcuts.
 use std::{
     cell::RefCell,
@@ -9,7 +9,7 @@ use std::{
     thread,
 };
 
-use undertone_core::shortcut::{Detector, KeyEvent, SHORTCUT_KEYS, Shortcut};
+use holdthealt_core::shortcut::{Detector, KeyEvent, SHORTCUT_KEYS, Shortcut};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::WindowsAndMessaging::*,

@@ -4,7 +4,7 @@
   or `vendor/tinyasr/LICENSE` in the source). The models were trained primarily on YODAS v3 by ESPnet, CC BY 3.0,
   https://huggingface.co/datasets/espnet/yodas3.
 - **TinyDictate**, https://github.com/caliperdynamics/TinyDictate, GPL-3.0-or-later. The rules for spacing and joining
-  dictations are ported from it, and Undertone's behaviour follows it.
+  dictations are ported from it, and HoldTheAlt's behaviour follows it.
 - **Silero VAD**, https://github.com/snakers4/silero-vad, MIT License:
 
   MIT License. Copyright (c) 2020-present Silero Team

@@ -1,5 +1,5 @@
 //! Puts the capsule, and the words above it, on the screen the user is working on.
-use undertone_core::capsule::{CENTRE_ABOVE_TASKBAR, Capsule, Frame};
+use holdthealt_core::capsule::{CENTRE_ABOVE_TASKBAR, Capsule, Frame};
 use windows::{
     Win32::{
         Foundation::POINT,

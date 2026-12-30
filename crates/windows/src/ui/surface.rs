@@ -30,7 +30,7 @@ impl Surface {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: GetModuleHandleW(None)?.into(),
-                lpszClassName: w!("UndertoneSurface"),
+                lpszClassName: w!("HoldTheAltSurface"),
                 ..Default::default()
             };
             RegisterClassW(&class); // fails harmlessly the second time

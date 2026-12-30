@@ -1,7 +1,7 @@
 //! Looks at the place the text will go, through UI Automation: whether anything can be typed there, and the text
 //! before the caret, so names already on screen are spelled the same way.
 //! Many apps offer little of it. What is read never leaves the computer and is never logged.
-use undertone_core::engine::Context;
+use holdthealt_core::engine::Context;
 use windows::{
     Win32::{
         System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},

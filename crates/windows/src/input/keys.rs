@@ -1,9 +1,9 @@
 //! Sending keys and asking which are held.
-use undertone_core::text::edit::Edit;
+use holdthealt_core::text::edit::Edit;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// Marks the keys we send, so our own hook ignores them.
-pub(crate) const OURS: usize = 0x554E_4454;
+pub(crate) const OURS: usize = 0x4841_4C54;
 /// A key code no keyboard has and no app reacts to.
 const NO_KEY: u16 = 0xE8;
 

@@ -1,4 +1,4 @@
-//! Where Undertone keeps things.
+//! Where HoldTheAlt keeps things.
 use std::{
     env, fs,
     io::Write,
@@ -6,10 +6,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use undertone_core::text::vocabulary;
+use holdthealt_core::text::vocabulary;
 
 fn folder(variable: &str) -> PathBuf {
-    env::var_os(variable).map_or_else(env::temp_dir, PathBuf::from).join("Undertone")
+    env::var_os(variable).map_or_else(env::temp_dir, PathBuf::from).join("HoldTheAlt")
 }
 
 pub fn settings() -> PathBuf {
@@ -35,7 +35,7 @@ pub fn model(name: &str) -> PathBuf {
 /// Never pass anything the user said or that was on screen.
 pub fn log(line: &str) {
     const LARGEST: u64 = 1 << 20;
-    let path = folder("LOCALAPPDATA").join("undertone.log");
+    let path = folder("LOCALAPPDATA").join("holdthealt.log");
     let _ = fs::create_dir_all(folder("LOCALAPPDATA"));
     if fs::metadata(&path).is_ok_and(|m| m.len() > LARGEST) {
         let _ = fs::remove_file(&path);

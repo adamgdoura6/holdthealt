@@ -1,5 +1,5 @@
-//! Writes the app's icon file: `cargo run -p undertone-core --example icon -- installer/undertone.ico`
-use undertone_core::capsule::icon;
+//! Writes the app's icon file: `cargo run -p holdthealt-core --example icon -- installer/holdthealt.ico`
+use holdthealt_core::capsule::icon;
 
 fn main() {
     const SIZES: [usize; 7] = [16, 20, 24, 32, 48, 64, 256];

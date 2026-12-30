@@ -1,7 +1,7 @@
 //! Starting up, starting with Windows, sounds and opening files.
 use std::{path::Path, sync::LazyLock};
 
-use undertone_core::sounds::{self, Cue};
+use holdthealt_core::sounds::{self, Cue};
 use windows::{
     Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND},
@@ -17,15 +17,15 @@ use windows::{
 };
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const NAME: PCWSTR = w!("Undertone");
+const NAME: PCWSTR = w!("HoldTheAlt");
 
-/// Call once, first. False if Undertone is already running.
+/// Call once, first. False if HoldTheAlt is already running.
 pub fn start() -> bool {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         // Held until the app ends.
-        let mutex = CreateMutexW(None, false, w!(r"Local\Undertone"));
+        let mutex = CreateMutexW(None, false, w!(r"Local\HoldTheAlt"));
         mutex.is_ok() && GetLastError() != ERROR_ALREADY_EXISTS
     }
 }

@@ -5,11 +5,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use undertone_core::{
+use holdthealt_core::{
     engine::{Context, DEFAULT_BEAM, Engine, SAMPLE_RATE},
     live::{Live, LiveText},
 };
-use undertone_windows::{
+use holdthealt_windows::{
     input::caret::{self, Place},
     microphone::Recording,
     ui::window::Waker,

@@ -3,7 +3,7 @@ const LONGEST: usize = 40;
 /// tinyasr is given a limited number of hints per dictation; the newest lines win.
 const HINTS: usize = 32;
 
-pub const TEMPLATE: &str = "# Names and words Undertone should recognise, one per line.\r\n\
+pub const TEMPLATE: &str = "# Names and words HoldTheAlt should recognise, one per line.\r\n\
 # Save this file and the next dictation uses it.\r\n";
 
 pub fn hints(file: &str) -> Vec<String> {

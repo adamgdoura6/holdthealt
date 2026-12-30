@@ -1,4 +1,4 @@
-//! Everything in Undertone that talks to Windows. Empty on other systems, so the workspace still builds there.
+//! Everything in HoldTheAlt that talks to Windows. Empty on other systems, so the workspace still builds there.
 #![cfg(windows)]
 pub mod input;
 pub mod microphone;

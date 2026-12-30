@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use undertone_core::engine::SAMPLE_RATE;
+use holdthealt_core::engine::SAMPLE_RATE;
 use windows::{
     Win32::{
         Devices::FunctionDiscovery::PKEY_Device_FriendlyName,

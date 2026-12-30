@@ -1,6 +1,6 @@
 [package]
-name = "undertone-core"
-description = "Undertone's platform-free parts: recognition, text rules, dictation flow, capsule drawing"
+name = "holdthealt-core"
+description = "HoldTheAlt's platform-free parts: recognition, text rules, dictation flow, capsule drawing"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use undertone_core::{
+use holdthealt_core::{
     capsule::{self, Capsule, Mode},
     live::LiveText,
     session::{Outcome, Session, State},
@@ -19,7 +19,7 @@ use undertone_core::{
         vocabulary,
     },
 };
-use undertone_windows::{
+use holdthealt_windows::{
     input::{
         caret::{self, Place},
         clipboard, keyboard,
@@ -110,7 +110,7 @@ struct App {
 }
 
 pub fn run() -> Result<(), String> {
-    let text = |e: undertone_windows::Error| e.to_string();
+    let text = |e: holdthealt_windows::Error| e.to_string();
     let window = Window::new().map_err(text)?;
     let tray = Tray::new(window.0).map_err(text)?;
     let settings = Settings::load(&files::settings());
@@ -118,7 +118,7 @@ pub fn run() -> Result<(), String> {
     keyboard::set_shortcut(settings.shortcut);
     keyboard::watch(window.0, |e| {
         files::log(&format!("keyboard hook failed: {e}"));
-        system::error("Undertone could not listen for its shortcut.");
+        system::error("HoldTheAlt could not listen for its shortcut.");
     });
     let mut app = App {
         window,
