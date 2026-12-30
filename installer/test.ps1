@@ -34,7 +34,7 @@ function Start-App([string[]]$options = @("--background")) {
         if ((Test-Path $log) -and (Select-String -Quiet "model loaded" $log)) { break }
         Start-Sleep 1
     }
-    Start-Sleep 2
+    Start-Sleep 4
     # Out-Host, or the lines would become part of what this function returns.
     if (Test-Path $log) { Get-Content $log | Out-Host }
     if ($app.HasExited) { throw "The app stopped by itself with code $($app.ExitCode)" }
@@ -51,28 +51,45 @@ $app = Start-App
 if (Settings-Open $app) { throw "The settings opened although it was started in the background" }
 $second = Start-Process "$folder/HoldTheAlt.exe" -PassThru
 if (-not $second.WaitForExit(5000)) { throw "A second copy kept running" }
-Start-Sleep 2
+Start-Sleep 5
 if (-not (Settings-Open $app)) { throw "Starting it again did not open the settings" }
 Save-Screen settings
-# The language list has the focus. Alt+Down opens it.
-Press "%{DOWN}"
+if (Select-String -Quiet "WebView2" $log) { throw "The settings page did not work" }
+# The language button has the focus.
+Press "{DOWN}"
 Save-Screen languages
 Press "{ESC}"
 Press "{ESC}"
 if ($app.HasExited) { throw "Closing the settings ended the app" }
 if (Settings-Open $app) { throw "Esc did not close the settings" }
 Press "^%h"
+Start-Sleep 3
 if (-not (Settings-Open $app)) { throw "Ctrl+Alt+H did not open the settings" }
 
 # Pick Russian, which is included, with the keyboard, then switch the sounds off.
 $settings = "$env:APPDATA/HoldTheAlt/settings.json"
+Press "{DOWN}"
 Press "russ"
-Press "%s"
+Press "{ENTER}"
+# Past the microphone and the live words.
+Press "{TAB}{TAB}{TAB} "
 Save-Screen changed
 Get-Content $settings | Out-Host
 $saved = Get-Content $settings | ConvertFrom-Json
 if ($saved.language -ne "ru" -or $saved.sounds) { throw "The changes were not saved" }
 "Settings work"
+
+# Without WebView2 there is a plain window instead.
+Stop-Process $app
+$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = "C:\nowhere"
+$app = Start-App @("--anything")
+Remove-Item env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+if (-not (Settings-Open $app)) { throw "No settings without WebView2" }
+if (-not (Select-String -Quiet "no WebView2" $log)) { throw "WebView2 was used although it is not there" }
+Save-Screen plain
+Press "engl"
+if ((Get-Content $settings | ConvertFrom-Json).language -ne "en") { throw "The plain window did not change the language" }
+"Settings work without WebView2"
 
 # The user switched this off in the tray menu. An update must not switch it on again.
 Remove-ItemProperty $run HoldTheAlt
