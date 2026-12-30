@@ -1,0 +1,88 @@
+//! Speech recognition with tinyasr.
+use std::path::Path;
+
+use tinyasr::{Models, Transcription, Word};
+
+pub const SAMPLE_RATE: usize = tinyasr::SAMPLE_RATE as usize;
+/// Wider than tinyasr's default of 4: dictations are short, so accuracy is worth the time.
+pub const DEFAULT_BEAM: usize = 16;
+
+/// What is on screen where the text will land. It nudges recognition towards the names used there.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Context {
+    pub title: String,
+    pub before_caret: String,
+}
+
+pub struct Engine {
+    models: Models,
+    beam: usize,
+}
+
+impl Engine {
+    pub fn load(model: &Path, vad: &Path, threads: usize, beam: usize) -> Result<Engine, String> {
+        let mut models =
+            Models::load_file(model, vad).map_err(|e| format!("{e} ({}, {})", model.display(), vad.display()))?;
+        models.set_threads(threads.max(1));
+        Ok(Engine { models, beam })
+    }
+
+    pub fn languages(&self) -> Vec<String> {
+        self.models.langs().into_iter().map(String::from).collect()
+    }
+
+    /// Recognizes a finished recording of 16 kHz mono samples.
+    pub fn transcribe(
+        &self,
+        samples: &[f32],
+        language: &str,
+        context: &Context,
+        vocabulary: &[String],
+    ) -> Result<String, String> {
+        if samples.is_empty() {
+            return Ok(String::new());
+        }
+        let mut pass = Transcription::new(&self.models, language, self.beam)?;
+        let names = vocabulary.join("\n");
+        pass.set_context(&[(&context.title, 2.0), (&names, 1.3), (&context.before_caret, 1.0)], 0.0);
+        // Voice detection needs a little silence around a very short utterance, and a trailing
+        // pause lets the last sentence end with a full stop.
+        pass.push(&[0.0; SAMPLE_RATE * 3 / 10]);
+        pass.push(samples);
+        pass.push(&[0.0; SAMPLE_RATE * 6 / 10]);
+        pass.finish();
+        Ok(join_words(pass.by_ref().flatten()))
+    }
+}
+
+/// `join` marks words written without a space before them, such as Chinese characters.
+fn join_words(words: impl Iterator<Item = Word>) -> String {
+    let mut out = String::new();
+    for word in words {
+        // A line break in a terminal would run the command, so a dictation is always one line.
+        let text = word.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() {
+            continue;
+        }
+        if !out.is_empty() && !word.join {
+            out.push(' ');
+        }
+        out.push_str(&text);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(text: &str, join: bool) -> Word {
+        Word { text: text.into(), start: 0.0, end: 0.0, join }
+    }
+
+    #[test]
+    fn words_become_one_line() {
+        let words = [word("Hello\n", false), word("", false), word("there", false), word(".", true)];
+        assert_eq!(join_words(words.into_iter()), "Hello there.");
+    }
+}
