@@ -1,0 +1,47 @@
+//! Where Undertone keeps things.
+use std::{
+    env, fs,
+    io::Write,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use undertone_core::text::vocabulary;
+
+fn folder(variable: &str) -> PathBuf {
+    env::var_os(variable).map_or_else(env::temp_dir, PathBuf::from).join("Undertone")
+}
+
+pub fn settings() -> PathBuf {
+    folder("APPDATA").join("settings.json")
+}
+
+/// Made on first use, with a note on how to fill it in.
+pub fn vocabulary() -> PathBuf {
+    let path = folder("APPDATA").join("vocabulary.txt");
+    if !path.exists() {
+        let _ = fs::create_dir_all(folder("APPDATA"));
+        let _ = fs::write(&path, vocabulary::TEMPLATE);
+    }
+    path
+}
+
+/// The models beside the program, or in the working folder during development.
+pub fn model(name: &str) -> PathBuf {
+    let beside = env::current_exe().unwrap_or_default().with_file_name("models").join(name);
+    if beside.exists() { beside } else { PathBuf::from("models").join(name) }
+}
+
+/// Never pass anything the user said or that was on screen.
+pub fn log(line: &str) {
+    const LARGEST: u64 = 1 << 20;
+    let path = folder("LOCALAPPDATA").join("undertone.log");
+    let _ = fs::create_dir_all(folder("LOCALAPPDATA"));
+    if fs::metadata(&path).is_ok_and(|m| m.len() > LARGEST) {
+        let _ = fs::remove_file(&path);
+    }
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{seconds} {line}");
+    }
+}

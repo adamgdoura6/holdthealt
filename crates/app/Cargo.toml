@@ -1,0 +1,12 @@
+[package]
+name = "undertone"
+description = "Hold a shortcut, speak, and the text appears at your cursor. Entirely on your PC."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+undertone-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+undertone-windows.workspace = true
