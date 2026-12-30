@@ -18,7 +18,7 @@ body:
     id: version
     attributes:
       label: HoldTheAlt and Windows versions
-      placeholder: 0.1.6 on Windows 11
+      placeholder: 0.1.7 on Windows 11
     validations:
       required: true
   - type: input
