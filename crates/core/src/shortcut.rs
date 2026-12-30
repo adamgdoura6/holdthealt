@@ -3,6 +3,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+/// Every key a shortcut can be made of.
+pub const SHORTCUT_KEYS: [u32; 5] = [L_CTRL, R_CTRL, L_ALT, L_WIN, R_WIN];
+
 const L_CTRL: u32 = 0xA2;
 const R_CTRL: u32 = 0xA3;
 const L_ALT: u32 = 0xA4;
@@ -38,7 +41,7 @@ impl Shortcut {
         }
     }
 
-    fn uses(self, key: u32) -> bool {
+    pub fn uses(self, key: u32) -> bool {
         match self {
             Shortcut::LeftAlt => key == L_ALT,
             Shortcut::CtrlWin => matches!(key, L_CTRL | R_CTRL | L_WIN | R_WIN),
@@ -81,6 +84,10 @@ impl Detector {
     /// Forgets keys whose release was never seen, e.g. because the screen was locked with Win+L.
     pub fn retain_down(&mut self, is_down: impl Fn(u32) -> bool) {
         self.down.retain(|&k| is_down(k));
+    }
+
+    pub fn is_down(&self, key: u32) -> bool {
+        self.down.contains(&key)
     }
 
     pub fn key(&mut self, key: u32, pressed: bool) -> Option<KeyEvent> {

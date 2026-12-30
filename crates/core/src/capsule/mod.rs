@@ -3,7 +3,7 @@ mod motion;
 mod paint;
 
 pub use motion::{Capsule, Mode};
-pub use paint::{Frame, icon};
+pub use paint::{Frame, bubble, icon};
 
 /// Room for the open capsule and its edge, in units at 100% display scaling.
 pub const WIDTH: f32 = 112.0;

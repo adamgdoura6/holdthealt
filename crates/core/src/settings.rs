@@ -13,11 +13,18 @@ pub struct Settings {
     pub microphone: Option<String>,
     pub shortcut: Shortcut,
     pub sounds: bool,
+    pub live_words: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), microphone: None, shortcut: Shortcut::default(), sounds: true }
+        Settings {
+            language: "en".into(),
+            microphone: None,
+            shortcut: Shortcut::default(),
+            sounds: true,
+            live_words: true,
+        }
     }
 }
 

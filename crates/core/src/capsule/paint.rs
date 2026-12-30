@@ -53,6 +53,21 @@ impl Frame {
     }
 }
 
+/// Puts white-on-black text, already drawn in `pixels`, into a black bubble with the capsule's edge.
+pub fn bubble(pixels: &mut [u8], width: usize, height: usize, scaling: f32) {
+    let (half_width, half_height) = (width as f32 / 2.0, height as f32 / 2.0);
+    let radius = half_height.min(half_width) - scaling;
+    for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let x = (i % width) as f32 + 0.5 - half_width;
+        let y = (i / width) as f32 + 0.5 - half_height;
+        let outside = (x.abs() - (half_width - scaling - radius)).max(0.0).hypot(y) - radius;
+        let mut ink = Ink::default();
+        ink.over(pixel[1] as f32 / 255.0, coverage(outside, 1.0));
+        ink.over(1.0, 0.3 * coverage(outside.abs() - scaling / 2.0, 1.0));
+        *pixel = ink.bgra();
+    }
+}
+
 /// The app's icon: the voice line on a black disc. Premultiplied BGRA rows from the top.
 pub fn icon(size: usize) -> Vec<u8> {
     let zoom = size as f32 / 32.0;
@@ -140,6 +155,16 @@ impl Line {
 mod tests {
     use super::super::Mode;
     use super::*;
+
+    #[test]
+    fn bubble_keeps_the_text_and_clears_the_corners() {
+        let mut pixels = vec![0u8; 60 * 30 * 4];
+        let middle = (15 * 60 + 30) * 4;
+        pixels[middle..middle + 4].copy_from_slice(&[200, 200, 200, 0]);
+        bubble(&mut pixels, 60, 30, 1.0);
+        assert_eq!(pixels[middle..middle + 4], [200, 200, 200, 255]);
+        assert_eq!(pixels[..4], [0; 4]);
+    }
 
     #[test]
     fn solid_inside_clear_outside() {

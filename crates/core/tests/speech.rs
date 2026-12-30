@@ -1,7 +1,11 @@
 //! Real speech through the real model. Get the model first: `uv run scripts/fetch_models.py`.
 use std::{path::Path, time::Instant};
 
-use undertone_core::engine::{Context, DEFAULT_BEAM, Engine, SAMPLE_RATE};
+use undertone_core::{
+    engine::{Context, DEFAULT_BEAM, Engine, SAMPLE_RATE},
+    live::Live,
+    text::edit::Edit,
+};
 
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -37,4 +41,26 @@ fn recognizes_speech() {
     assert!(!text.contains('\n'));
     let silence = engine.transcribe(&vec![0.0; SAMPLE_RATE], "en", &Context::default(), &[]).unwrap();
     assert_eq!(silence, "");
+}
+
+#[test]
+fn live_words_rarely_change_once_typed() {
+    let models = root().join("models");
+    let engine = Engine::load(&models.join("en-ru-uk.tzf"), &models.join("silero_vad.onnx"), 2, DEFAULT_BEAM).unwrap();
+    let mut live = Live::new(&engine, "en", &Context::default(), &[]).unwrap();
+    let (mut typed, mut erased, mut busy) = (String::new(), 0, 0.0);
+    for (i, chunk) in samples().chunks(SAMPLE_RATE / 10).enumerate() {
+        let start = Instant::now();
+        let text = live.push(chunk);
+        busy += start.elapsed().as_secs_f32();
+        if let Some(text) = text {
+            let edit = Edit::between(&typed, &text.steady);
+            erased += edit.erase;
+            typed = text.steady;
+            println!("{:4.1} s, delete {}: {typed}", i as f32 / 10.0, edit.erase);
+        }
+    }
+    println!("live words were busy for {busy:.2} s of 11 s");
+    assert!(typed.to_lowercase().contains("ask not what your country can do for you"), "{typed}");
+    assert!(erased <= 12, "{erased} characters were retyped");
 }

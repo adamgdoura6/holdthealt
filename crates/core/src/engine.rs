@@ -15,7 +15,7 @@ pub struct Context {
 }
 
 pub struct Engine {
-    models: Models,
+    pub(crate) models: Models,
     beam: usize,
 }
 
@@ -44,32 +44,41 @@ impl Engine {
         }
         let mut pass = Transcription::new(&self.models, language, self.beam)?;
         let names = vocabulary.join("\n");
-        pass.set_context(&[(&context.title, 2.0), (&names, 1.3), (&context.before_caret, 1.0)], 0.0);
+        pass.set_context(&context.sources(&names), 0.0);
         // Voice detection needs a little silence around a very short utterance, and a trailing
         // pause lets the last sentence end with a full stop.
         pass.push(&[0.0; SAMPLE_RATE * 3 / 10]);
         pass.push(samples);
         pass.push(&[0.0; SAMPLE_RATE * 6 / 10]);
         pass.finish();
-        Ok(join_words(pass.by_ref().flatten()))
+        let mut text = String::new();
+        for words in pass {
+            append(&mut text, &words);
+        }
+        Ok(text)
+    }
+}
+
+impl Context {
+    /// What to listen for, with how much each part counts.
+    pub(crate) fn sources<'a>(&'a self, names: &'a str) -> [(&'a str, f32); 3] {
+        [(&self.title, 2.0), (names, 1.3), (&self.before_caret, 1.0)]
     }
 }
 
 /// `join` marks words written without a space before them, such as Chinese characters.
-fn join_words(words: impl Iterator<Item = Word>) -> String {
-    let mut out = String::new();
+pub(crate) fn append(to: &mut String, words: &[Word]) {
     for word in words {
         // A line break in a terminal would run the command, so a dictation is always one line.
         let text = word.text.split_whitespace().collect::<Vec<_>>().join(" ");
         if text.is_empty() {
             continue;
         }
-        if !out.is_empty() && !word.join {
-            out.push(' ');
+        if !to.is_empty() && !word.join {
+            to.push(' ');
         }
-        out.push_str(&text);
+        to.push_str(&text);
     }
-    out
 }
 
 #[cfg(test)]
@@ -83,6 +92,8 @@ mod tests {
     #[test]
     fn words_become_one_line() {
         let words = [word("Hello\n", false), word("", false), word("there", false), word(".", true)];
-        assert_eq!(join_words(words.into_iter()), "Hello there.");
+        let mut text = String::new();
+        append(&mut text, &words);
+        assert_eq!(text, "Hello there.");
     }
 }

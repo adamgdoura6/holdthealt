@@ -107,6 +107,23 @@ impl Session {
         self.previous = None;
     }
 
+    /// Whether the caret should still be where it was when the dictation began.
+    pub fn undisturbed(&self, window: isize) -> bool {
+        self.state != State::Idle && self.revision == self.started_at_revision && self.window == window
+    }
+
+    /// `text` with the space and capital that suit what is before it.
+    pub fn fit(&self, text: &str, before_caret: &str) -> String {
+        match &self.previous {
+            Some(p) if p.revision == self.revision && p.window == self.window => joining::join(&p.text, text),
+            _ => spacing::after(before_caret, text),
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
     pub fn transcript(&mut self, id: u64, text: &str, window: isize, before_caret: &str) -> Outcome {
         if self.state != State::Transcribing || id != self.id {
             return Outcome::Nothing;
@@ -120,10 +137,7 @@ impl Session {
         if self.revision != self.started_at_revision || window != self.window {
             return Outcome::Keep;
         }
-        let text = match self.previous.take() {
-            Some(p) if p.revision == self.revision && p.window == window => joining::join(&p.text, text),
-            _ => spacing::after(before_caret, text),
-        };
+        let text = self.fit(text, before_caret);
         self.previous = Some(Pasted { revision: self.revision, window, text: text.clone() });
         Outcome::Paste(text)
     }
@@ -143,6 +157,9 @@ mod tests {
     fn back_to_back_dictations_join() {
         let mut s = Session::default();
         assert_eq!(dictate(&mut s, 1, "Hello."), Outcome::Paste("Hello.".into()));
+        s.press(1);
+        assert_eq!((s.fit("how", ""), s.undisturbed(1), s.undisturbed(2)), (" How".into(), true, false));
+        s.release(0.0);
         assert_eq!(dictate(&mut s, 1, "how are you"), Outcome::Paste(" How are you".into()));
         s.input();
         assert_eq!(dictate(&mut s, 1, "again"), Outcome::Paste("again".into()));
