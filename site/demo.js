@@ -1,14 +1,10 @@
-// The Alt key on the page. Plays a sample until the visitor turns their microphone on, then really dictates.
+// The Alt key on the page. It really dictates: the first hold asks for the microphone and fetches the speech model.
 const $ = id => document.getElementById(id);
 const demo = $('demo'), words = $('words'), wave = $('wave'), key = $('key'), hint = $('hint');
-const box = $('text'), turnOn = $('try'), language = $('language');
+const box = $('text'), language = $('language');
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const HOLD = 200, TAIL = 150, IDLE = 60_000, LONGEST = 60_000;
-const LINES = [
-  'Hi Sam, thanks for the notes. I will send the new draft on Thursday morning.',
-  'Bonjour, est-ce que la réunion est toujours prévue pour demain matin ?',
-  'Дякую за лист. Я відповім вам сьогодні ввечері.',
-];
+const READY = 'Hold Alt, or this key, and speak.';
 
 let held = false, from = 0, frame = 0, timer = 0, loud = 0;
 
@@ -20,7 +16,6 @@ function draw(now) {
     path += (path ? 'L' : 'M') + x + ' ' + y.toFixed(2);
   }
   wave.setAttribute('d', path);
-  mode.tick?.(t);
   frame = requestAnimationFrame(draw);
 }
 
@@ -35,81 +30,85 @@ function down() {
   held = true;
   from = performance.now();
   demo.classList.add('on');
-  mode.down();
+  voice.down();
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(draw);
 }
 
 function up(cancelled = false) {
+  clearTimeout(timer);
   if (!held) return;
   held = false;
   cancelAnimationFrame(frame);
   demo.classList.remove('on');
-  mode.up(cancelled || performance.now() - from < HOLD);
+  voice.up(cancelled || performance.now() - from < HOLD);
 }
 
-const sample = {
-  turn: 0,
-  said: t => LINES[sample.turn].split(' ').slice(0, Math.max(0, Math.floor((t - 250) / 260))).join(' '),
-  tick(t) {
-    loud = .35 + .65 * Math.abs(Math.sin(t / 190) * Math.sin(t / 430));
-    show(sample.said(t));
-  },
-  down() {},
-  up() {
-    const said = sample.said(performance.now() - from);
-    if (!said) return show('Hold it a little longer.');
-    show(/[.?!]$/.test(said) ? said : said.replace(/,$/, '') + '.');
-    sample.turn = (sample.turn + 1) % LINES.length;
-  },
-};
-
 const voice = {
-  worker: null, id: 0, before: '', microphone: null, idle: 0, limit: 0, tail: 0,
+  worker: null, ready: false, part: 0, id: 0, before: '', microphone: null, context: null, idle: 0, limit: 0, tail: 0,
   async down() {
     clearTimeout(voice.idle);
     if (voice.tail) voice.finish();
     loud = 0;
     const id = ++voice.id;
-    voice.worker.postMessage({ type: 'start', id, language: language.value });
-    hint.textContent = 'Listening. Let go when you are done.';
     voice.limit = setTimeout(up, LONGEST);
+    if (!voice.context) hint.textContent = 'Allow the microphone if your browser asks.';
     try {
       await openMicrophone();
     } catch (error) {
       if (id === voice.id) up(true);
       hint.textContent = refusal(error);
+      return;
     }
+    voice.load();
+    // Until the model is there, the worker keeps what it hears and catches up afterwards.
+    if (held && id === voice.id) voice.worker.postMessage({ type: 'start', id, language: language.value });
+    voice.explain();
   },
   up(cancelled) {
     clearTimeout(voice.limit);
     voice.idle = setTimeout(closeMicrophone, IDLE);
     if (cancelled) {
       voice.id++; // ignores live words still on their way
-      voice.worker.postMessage({ type: 'cancel' });
+      voice.worker?.postMessage({ type: 'cancel' });
       show(voice.before);
     } else {
       voice.tail = setTimeout(voice.finish, TAIL); // people let go during the last sound
     }
-    hint.textContent = cancelled ? 'Keep holding while you speak.' : 'Hold Alt, or this key, and speak.';
+    if (!voice.context) return; // still asking for the microphone
+    voice.explain();
+    if (cancelled && voice.ready) hint.textContent = 'Keep holding while you speak.';
   },
   finish() {
     clearTimeout(voice.tail);
     voice.tail = 0;
     voice.worker?.postMessage({ type: 'stop' });
   },
+  load() {
+    if (voice.worker) return;
+    voice.part = 0;
+    voice.worker = new Worker('speech/worker.js?2');
+    voice.worker.onmessage = voice.reply;
+    voice.worker.onerror = event => voice.failed(event.message);
+    voice.worker.postMessage({ type: 'load' });
+  },
+  explain() {
+    if (!voice.ready) hint.textContent = `Getting ready, ${Math.round(voice.part * 100)}%. Only needed the first time.`;
+    else hint.textContent = held ? 'Listening. Let go when you are done.' : READY;
+  },
   heard(samples) {
     if (!held && !voice.tail) return;
     const power = samples.reduce((sum, s) => sum + s * s, 0) / samples.length;
     loud += (Math.min(1, Math.sqrt(power) * 9) - loud) * .5;
-    voice.worker.postMessage({ type: 'audio', samples });
+    voice.worker?.postMessage({ type: 'audio', samples });
   },
   reply({ data }) {
-    if (data.type === 'progress') turnOn.textContent = `Getting ready, ${Math.round(data.part * 100)}%`;
-    if (data.type === 'ready') voice.ready();
-    if (data.type === 'failed') voice.failed(data.error);
+    if (data.type === 'failed') return voice.failed(data.error);
+    if (data.type === 'progress') voice.part = data.part;
+    if (data.type === 'ready') voice.ready = true;
+    if (data.type === 'progress' || data.type === 'ready') return voice.explain();
     // The final text counts even if the visitor is already speaking again.
-    if (data.type !== 'final' && (data.type !== 'live' || data.id !== voice.id)) return;
+    if (data.type === 'live' && data.id !== voice.id) return;
     const text = data.text && voice.before ? `${voice.before} ${data.text}` : data.text || voice.before;
     show(text);
     if (data.type === 'final') {
@@ -117,30 +116,16 @@ const voice = {
       if (!data.text) hint.textContent = 'No words heard. Try again, a little closer to the microphone.';
     }
   },
-  ready() {
-    up();
-    mode = voice;
-    turnOn.hidden = true;
-    $('choose').hidden = false;
-    show('');
-    hint.textContent = 'Ready. Hold Alt, or this key, and speak.';
-    voice.idle = setTimeout(closeMicrophone, IDLE);
-  },
   failed(error) {
     console.error(error);
     up(true);
-    mode = sample;
-    voice.worker.terminate();
+    voice.worker?.terminate();
     voice.worker = null;
+    voice.ready = false;
     closeMicrophone();
-    turnOn.hidden = false;
-    turnOn.disabled = false;
-    turnOn.textContent = 'Try again';
-    $('choose').hidden = true;
-    hint.textContent = 'Speech could not start in this browser. The app itself does not need one.';
+    hint.textContent = 'Speech could not start. Hold the key to try again. The app itself does not need a browser.';
   },
 };
-let mode = sample;
 
 const refusal = error => error?.name === 'NotFoundError'
   ? 'No microphone was found.'
@@ -154,37 +139,25 @@ function openMicrophone() {
     const node = new AudioWorkletNode(context, 'microphone');
     node.port.onmessage = ({ data }) => voice.heard(data);
     context.createMediaStreamSource(stream).connect(node);
-    await context.resume();
+    voice.context = context;
+    wake();
     return { stream, context };
   })().catch(error => { voice.microphone = null; throw error; });
 }
 
+// Phones only let sound in once the finger has lifted, so this is tried again then.
+const wake = () => { voice.context?.resume().catch(() => {}); };
+
 async function closeMicrophone() {
   const open = voice.microphone;
-  voice.microphone = null;
+  voice.microphone = voice.context = null;
   const { stream, context } = await open?.catch(() => null) ?? {};
   stream?.getTracks().forEach(track => track.stop());
   context?.close();
 }
 
-turnOn.addEventListener('click', async () => {
-  turnOn.disabled = true;
-  try {
-    await openMicrophone();
-  } catch (error) {
-    turnOn.disabled = false;
-    hint.textContent = refusal(error);
-    return;
-  }
-  turnOn.textContent = 'Getting ready';
-  voice.worker ??= new Worker('speech/worker.js');
-  voice.worker.onmessage = voice.reply;
-  voice.worker.onerror = event => voice.failed(event.message);
-  voice.worker.postMessage({ type: 'load' });
-});
-
 key.addEventListener('pointerdown', event => { key.setPointerCapture(event.pointerId); down(); });
-for (const name of ['pointerup', 'pointercancel']) key.addEventListener(name, () => up());
+for (const name of ['pointerup', 'pointercancel']) key.addEventListener(name, () => { up(); wake(); });
 key.addEventListener('contextmenu', event => event.preventDefault());
 
 // The real left Alt key, or Space on the drawn one. As in the app, any other key cancels: it was a shortcut.
@@ -192,7 +165,10 @@ const ours = event => event.code === 'AltLeft' || (event.target === key && ['Spa
 addEventListener('keydown', event => {
   if (!ours(event)) return up(true);
   event.preventDefault(); // or the browser would open its menu
-  if (!event.repeat) down();
+  if (event.repeat) return;
+  // The first time, a short wait keeps Alt+Tab from asking for the microphone.
+  if (event.target === key || voice.worker) down();
+  else timer = setTimeout(down, HOLD);
 });
 addEventListener('keyup', event => {
   if (!ours(event)) return;
@@ -205,5 +181,3 @@ document.addEventListener('visibilitychange', () => {
   up(true);
   closeMicrophone();
 });
-
-if (!still) timer = setTimeout(() => { down(); timer = setTimeout(up, 4600); }, 900);

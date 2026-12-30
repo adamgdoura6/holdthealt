@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>HoldTheAlt for Windows</title>
-<meta name="claude:search" content="Download page for HoldTheAlt, a free dictation app for Windows. Visitors hold the Alt key to watch sample words appear, or turn on their microphone and dictate into the page for real in English, Russian or Ukrainian. Bright yellow first screen, black and white below, with the full language list and common questions. A product landing page.">
+<meta name="claude:search" content="Download page for HoldTheAlt, a free dictation app for Windows. Visitors hold the Alt key and dictate with their own microphone, inside the page.">
 <meta name="description" content="Free dictation for Windows. Hold Alt, speak, and your words appear at the cursor. Works offline, in 75 languages.">
 <style>
 :root{--sun:#ffd43b;--ink:#111;--soft:#5a5a5a;--line:#dcdcdc}
@@ -34,7 +34,6 @@ nav{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px}nav b{display:fl
 #key span{display:grid;place-items:end start;height:82px;padding:12px 16px;border-radius:14px 14px 12px 12px;background:#fff;border:2px solid #111;font:600 24px/1 "Segoe UI",system-ui,sans-serif;color:#111;transition:transform .07s}.on #key span{transform:translateY(7px)}
 .press p{margin:0;font-size:16px}
 .press>div{flex:1}[hidden]{display:none!important}
-#try{min-height:44px;margin-top:10px;padding:8px 18px;border:2px solid #111;border-radius:10px;background:none;font-family:inherit;font-size:16px;font-weight:600;color:#111;cursor:pointer}#try:hover{background:#ffffff80}#try:disabled{opacity:.7;cursor:default}
 #choose{display:block;margin-top:10px;font-size:16px}select{min-height:44px;margin-left:6px;padding:6px 10px;border:2px solid #111;border-radius:10px;background:#fff;font:inherit;color:#111}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}.three h2{font-size:26px;margin-bottom:10px}
 .dark{background:#111;color:#fff}.dark p{margin-top:16px;color:#cfcfcf}
@@ -58,11 +57,11 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}.last h2{margin-b
 </div>
 <div id="demo">
 <div class="win"><div class="bar"><span>Notes</span><svg viewBox="0 0 74 12" aria-hidden="true"><path d="M2 6h10M33 1h9v10h-9zM62 1l10 10M72 1L62 11"/></svg></div>
-<div id="text"><span id="words">Hold Alt and watch this space.</span><span id="caret"></span></div>
+<div id="text"><span id="words"></span><span id="caret"></span></div>
 <svg class="cap" viewBox="-54 -13 108 26" aria-hidden="true"><rect x="-54" y="-13" width="108" height="26" rx="13"/><path id="wave" d="M-44 0H44"/></svg></div>
-<div class="press"><button id="key" aria-label="Hold Alt to talk"><span>Alt</span></button><div><p id="hint" role="status">Hold it to see a sample. To dictate for real, turn on your microphone.</p>
-<button id="try">Try it with your voice</button><label id="choose" hidden>I will speak <select id="language"><option value="en">English</option><option value="ru">Russian</option><option value="uk">Ukrainian</option></select></label></div></div>
-<p class="note">Trying it downloads 35 MB once. It runs inside this page, and your voice is never sent anywhere.</p>
+<div class="press"><button id="key" aria-label="Hold Alt to talk"><span>Alt</span></button><div><p id="hint" role="status">Hold Alt, or this key, and speak.</p>
+<label id="choose">I will speak <select id="language"><option value="en">English</option><option value="ru">Russian</option><option value="uk">Ukrainian</option></select></label></div></div>
+<p class="note">The first hold asks for your microphone and downloads 35 MB. It runs inside this page, and your voice is never sent anywhere.</p>
 </div>
 </div></section>
 <section class="band"><div class="three">
@@ -82,6 +81,6 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:15px}.last h2{margin-b
 <section class="band sun last"><h2>Give your fingers a rest</h2><div><a class="get" href="https://github.com/adamgdoura6/holdthealt/releases/latest/download/HoldTheAlt-Setup.exe">Download for Windows</a></div>
 <footer><a href="speech/NOTICES.txt">Licences</a><a href="https://github.com/adamgdoura6/holdthealt">Source code</a><a href="https://github.com/adamgdoura6/holdthealt/releases">All versions</a><span>Speech recognition by <a href="https://github.com/dkaraush/tinyasr">tinyasr</a></span><span>Inspired by <a href="https://github.com/caliperdynamics/TinyDictate">TinyDictate</a> for Mac</span></footer></section>
 </main>
-<script src="demo.js"></script>
+<script src="demo.js?2"></script>
 </body>
 </html>

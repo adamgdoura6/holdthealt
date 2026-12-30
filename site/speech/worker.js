@@ -2,7 +2,7 @@
 // in:  {type:'load'} | {type:'start', id, language} | {type:'audio', samples} | {type:'stop'} | {type:'cancel'}
 // out: {type:'progress', part} | {type:'ready'} | {type:'live'|'final', id, text} | {type:'failed', error}
 const PACK = 'en-ru-uk.bin', PACK_BYTES = 33400935, RATE = 16000, BEAM = 4;
-let asr, models = 0, current = null;
+let asr, models = 0, loading, current = null;
 
 const bytes = () => new Uint8Array(asr.memory.buffer);
 
@@ -52,7 +52,6 @@ async function engine() {
 }
 
 async function load() {
-  if (models) return;
   const [exports, vad, pack] = await Promise.all([
     engine(),
     unpacked('silero-vad.bin'),
@@ -124,7 +123,8 @@ function stop() {
 
 onmessage = async ({ data }) => {
   try {
-    if (data.type === 'load') { await load(); postMessage({ type: 'ready' }); }
+    if (data.type === 'load') loading = load().then(() => postMessage({ type: 'ready' }));
+    await loading; // sound that arrives meanwhile waits here, in order
     if (data.type === 'start') start(data);
     if (data.type === 'cancel') cancel();
     if (data.type === 'stop' && current) stop();
