@@ -9,6 +9,7 @@ use std::{
 
 use holdthealt_core::{
     capsule::{self, Capsule, Mode},
+    languages::{self, Language},
     live::LiveText,
     session::{Outcome, Session, State},
     settings::Settings,
@@ -36,7 +37,8 @@ use holdthealt_windows::{
 
 use crate::{
     files,
-    worker::{self, Done, Job, Reply},
+    languages::Downloads,
+    worker::{self, Done, Job, Order, Outbox, Reply},
 };
 
 const FRAME: usize = 1;
@@ -56,7 +58,7 @@ const KEYS_UP_WITHIN: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 enum Choice {
     CopyLast,
-    Language(String),
+    Language(Language),
     Microphone(Option<String>),
     Shortcut(Shortcut),
     Sounds,
@@ -98,8 +100,9 @@ struct App {
     capsule: Capsule,
     frame_at: Instant,
     settings: Settings,
-    languages: Vec<String>,
-    jobs: Sender<Job>,
+    ready: bool,
+    downloads: Downloads,
+    orders: Sender<Order>,
     session: Session,
     /// The shortcut is down, but not yet for long enough to start listening.
     holding: bool,
@@ -113,8 +116,9 @@ pub fn run() -> Result<(), String> {
     let text = |e: holdthealt_windows::Error| e.to_string();
     let window = Window::new().map_err(text)?;
     let tray = Tray::new(window.0).map_err(text)?;
-    let settings = Settings::load(&files::settings());
-    let (jobs, replies) = worker::start(window.waker());
+    let mut settings = Settings::load(&files::settings());
+    let chosen = std::mem::replace(&mut settings.language, languages::DEFAULT.into());
+    let (outbox, replies) = Outbox::new(window.waker());
     keyboard::set_shortcut(settings.shortcut);
     keyboard::watch(window.0, |e| {
         files::log(&format!("keyboard hook failed: {e}"));
@@ -127,8 +131,9 @@ pub fn run() -> Result<(), String> {
         capsule: Capsule::new(system::animations_off()),
         frame_at: Instant::now(),
         settings,
-        languages: Vec::new(),
-        jobs,
+        ready: false,
+        downloads: Downloads::new(outbox.clone()),
+        orders: worker::start(outbox),
         session: Session::default(),
         holding: false,
         listening: None,
@@ -136,6 +141,10 @@ pub fn run() -> Result<(), String> {
         typed: Typed::default(),
         borrowed: None,
     };
+    let chosen = [&chosen, languages::DEFAULT].into_iter().find_map(languages::find);
+    if let Some(language) = chosen {
+        app.choose_language(language);
+    }
     let mut failure = None;
     window.run(|event| {
         if matches!(event, Event::Wake) {
@@ -184,16 +193,34 @@ impl App {
 
     fn reply(&mut self, reply: Reply) {
         match reply {
-            Reply::Ready { languages } => {
-                if !languages.contains(&self.settings.language) {
-                    self.settings.language = languages.first().cloned().unwrap_or_default();
-                }
-                self.languages = languages;
+            Reply::Ready => {
+                self.ready = true;
                 if !files::settings().exists() {
                     self.save_settings();
                     let shortcut = self.settings.shortcut.label();
                     self.tray.notify(&format!("Ready. Hold {shortcut}, speak, then let go."));
                 }
+            }
+            Reply::Unusable(language) => {
+                let _ = fs::remove_file(files::downloaded_model(&language.pack.file()));
+                self.use_included();
+                self.save_settings();
+                self.tray.notify(&format!("{} is damaged. Choose it again to download it anew.", language.name));
+            }
+            Reply::Downloaded { pack, result } => {
+                if let Err(e) = &result {
+                    files::log(&format!("download of {pack} failed: {e}"));
+                }
+                let Some(language) = self.downloads.finished(pack) else { return };
+                if result.is_err() {
+                    let name = language.name;
+                    return self
+                        .tray
+                        .notify(&format!("{name} could not be downloaded. Check your connection and try again."));
+                }
+                self.choose_language(language);
+                self.save_settings();
+                self.tray.notify(&format!("{} is ready.", language.name));
             }
             Reply::Live { id, text, place, before_caret }
                 if id == self.session.id() && self.session.state() != State::Idle =>
@@ -230,7 +257,7 @@ impl App {
 
     fn listen(&mut self) {
         keyboard::take_keys();
-        if self.languages.is_empty() {
+        if !self.ready {
             return self.tray.notify("Still starting. Try again in a moment.");
         }
         if !self.session.press(system::foreground_window()) {
@@ -243,7 +270,7 @@ impl App {
         let (done, wait) = mpsc::channel();
         self.listening = Some(Listening { meter: recording.meter(), done, since: Instant::now() });
         let vocabulary = fs::read_to_string(files::vocabulary()).unwrap_or_default();
-        let _ = self.jobs.send(Job {
+        let _ = self.orders.send(Order::Dictate(Job {
             id: self.session.id(),
             recording,
             field,
@@ -251,7 +278,7 @@ impl App {
             vocabulary: vocabulary::hints(&vocabulary),
             live: self.settings.live_words,
             done: wait,
-        });
+        }));
         self.window.stop_timer(END_JOINING);
         self.window.watch_mouse(true);
         self.cue(Cue::Start);
@@ -425,6 +452,29 @@ impl App {
         }
     }
 
+    /// Switches now, or once the language is downloaded.
+    fn choose_language(&mut self, language: Language) {
+        if files::model(&language.pack.file()).exists() {
+            self.downloads.want_nothing();
+            self.settings.language = language.code.into();
+            let _ = self.orders.send(Order::Use(language));
+            return;
+        }
+        if !self.ready {
+            self.use_included(); // meanwhile
+        }
+        if self.downloads.want(language) {
+            self.tray.notify(&format!("Downloading {} ({}).", language.name, megabytes(language)));
+        }
+    }
+
+    fn use_included(&mut self) {
+        self.settings.language = languages::DEFAULT.into();
+        if let Some(language) = languages::find(languages::DEFAULT) {
+            let _ = self.orders.send(Order::Use(language));
+        }
+    }
+
     fn save_settings(&self) {
         if let Err(e) = self.settings.save(&files::settings()) {
             files::log(&format!("settings not saved: {e}"));
@@ -433,10 +483,17 @@ impl App {
 
     fn menu(&mut self) -> ControlFlow<()> {
         let s = &self.settings;
-        let languages = self
-            .languages
-            .iter()
-            .map(|code| Item::choice(language_name(code), *code == s.language, Choice::Language(code.clone())));
+        let all = languages::all();
+        let current = all.iter().find(|l| l.code == s.language).map_or("", |l| l.name);
+        let language = match self.downloads.progress() {
+            Some((name, percent)) => format!("Language: {current} (downloading {name}, {percent}%)"),
+            None => format!("Language: {current}"),
+        };
+        let choices = all.iter().map(|l| {
+            let here = files::model(&l.pack.file()).exists();
+            let label = if here { l.name.into() } else { format!("{}\t{}", l.name, megabytes(*l)) };
+            Item::choice(label, l.code == s.language, Choice::Language(*l))
+        });
         let mut microphones = vec![Item::choice("Windows default", s.microphone.is_none(), Choice::Microphone(None))];
         microphones.extend(
             microphone::devices()
@@ -453,7 +510,7 @@ impl App {
                 value: Choice::CopyLast,
             },
             Item::Separator,
-            Item::Submenu { label: "Language".into(), items: languages.collect() },
+            Item::Columns { label: language, items: choices.collect() },
             Item::Submenu { label: "Microphone".into(), items: microphones },
             Item::Submenu { label: "Hold to talk".into(), items: shortcuts.into() },
             Item::action("Vocabulary…", Choice::Vocabulary),
@@ -488,7 +545,7 @@ impl App {
                     files::log(&format!("start with Windows: {e}"));
                 }
             }
-            Choice::Language(code) => self.settings.language = code,
+            Choice::Language(language) => self.choose_language(language),
             Choice::Microphone(id) => self.settings.microphone = id,
             Choice::LiveWords => self.settings.live_words = !self.settings.live_words,
             Choice::Sounds => self.settings.sounds = !self.settings.sounds,
@@ -502,11 +559,6 @@ impl App {
     }
 }
 
-fn language_name(code: &str) -> &str {
-    match code {
-        "en" => "English",
-        "ru" => "Русский",
-        "uk" => "Українська",
-        other => other,
-    }
+fn megabytes(language: Language) -> String {
+    format!("{} MB", language.pack.size.div_ceil(1_000_000))
 }

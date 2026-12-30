@@ -5,6 +5,8 @@ mod app;
 #[cfg(windows)]
 mod files;
 #[cfg(windows)]
+mod languages;
+#[cfg(windows)]
 mod worker;
 
 #[cfg(windows)]

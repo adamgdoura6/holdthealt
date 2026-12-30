@@ -26,10 +26,15 @@ pub fn vocabulary() -> PathBuf {
     path
 }
 
-/// The models beside the program, or in the working folder during development.
+/// The models that came with the program, or in the working folder during development; else a downloaded one.
 pub fn model(name: &str) -> PathBuf {
     let beside = env::current_exe().unwrap_or_default().with_file_name("models").join(name);
-    if beside.exists() { beside } else { PathBuf::from("models").join(name) }
+    let here = PathBuf::from("models").join(name);
+    [beside, here].into_iter().find(|path| path.exists()).unwrap_or_else(|| downloaded_model(name))
+}
+
+pub fn downloaded_model(name: &str) -> PathBuf {
+    folder("LOCALAPPDATA").join("models").join(name)
 }
 
 /// Never pass anything the user said or that was on screen.

@@ -53,5 +53,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\HoldTheAlt.exe"; Description: "Start HoldTheAlt"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; Downloaded languages. Settings and vocabulary, in the roaming folder, stay.
+Type: filesandordirs; Name: "{localappdata}\HoldTheAlt\models"
+
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im HoldTheAlt.exe"; Flags: runhidden; RunOnceId: "Close"

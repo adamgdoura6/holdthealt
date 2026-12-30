@@ -10,6 +10,8 @@ It is not signed yet, so Windows may warn you: choose **More info > Run anyway**
 ## Use
 
 - HoldTheAlt lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
+- All of tinyasr's 75 languages, and their variants, are in the **Language** menu. English, Russian and Ukrainian are
+  included. The others show a size: choosing one downloads it once, and then it works offline.
 - Alt+Tab, AltGr and a quick tap of Alt work as usual. Listening starts once Alt is held for a moment.
 - Words appear at the cursor while you speak, a word or so behind you, and the ending is corrected when you let go. If
   there is nowhere to type, they appear above the capsule instead. Turn this off with **Show words while speaking**.
@@ -21,6 +23,8 @@ To update, run the newer installer. To remove it, use Settings > Apps. Your sett
 `%APPDATA%\HoldTheAlt` until you delete them.
 
 ## Privacy
+
+The only time HoldTheAlt goes online is to download a language you chose, from tinyasr's page on GitHub.
 
 Audio is only held in memory and is never saved. To spell names correctly, HoldTheAlt reads the title of the window you
 are in and up to 500 characters before the cursor, except in password fields. None of it leaves your PC or is saved. The

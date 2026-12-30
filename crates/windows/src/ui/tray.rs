@@ -11,9 +11,25 @@ use windows::{
 
 use super::{surface::bitmap, window::WM_TRAY};
 
+/// Short enough for a small laptop screen.
+const ROWS: usize = 24;
+
 pub enum Item<T> {
-    Action { label: String, checked: bool, enabled: bool, value: T },
-    Submenu { label: String, items: Vec<Item<T>> },
+    Action {
+        label: String,
+        checked: bool,
+        enabled: bool,
+        value: T,
+    },
+    Submenu {
+        label: String,
+        items: Vec<Item<T>>,
+    },
+    /// A long list, shown in columns so that all of it is in view.
+    Columns {
+        label: String,
+        items: Vec<Item<T>>,
+    },
     Separator,
 }
 
@@ -66,7 +82,7 @@ impl Tray {
     pub fn menu<T: Clone>(&self, items: &[Item<T>]) -> Result<Option<T>> {
         let mut values = Vec::new();
         unsafe {
-            let menu = build(items, &mut values)?;
+            let menu = build(items, &mut values, usize::MAX)?;
             let mut at = POINT::default();
             let _ = GetCursorPos(&mut at);
             // Without focus the menu would stay open after a click elsewhere.
@@ -97,14 +113,17 @@ impl Drop for Tray {
 }
 
 /// Each action's id is its place in `values`, plus one.
-fn build<T: Clone>(items: &[Item<T>], values: &mut Vec<T>) -> Result<HMENU> {
+fn build<T: Clone>(items: &[Item<T>], values: &mut Vec<T>, rows: usize) -> Result<HMENU> {
     unsafe {
         let menu = CreatePopupMenu()?;
-        for item in items {
+        for (i, item) in items.iter().enumerate() {
             match item {
                 Item::Action { label, checked, enabled, value } => {
                     values.push(value.clone());
                     let mut flags = MF_STRING;
+                    if i > 0 && i % rows == 0 {
+                        flags |= MF_MENUBARBREAK;
+                    }
                     if *checked {
                         flags |= MF_CHECKED;
                     }
@@ -113,8 +132,9 @@ fn build<T: Clone>(items: &[Item<T>], values: &mut Vec<T>) -> Result<HMENU> {
                     }
                     AppendMenuW(menu, flags, values.len(), &escaped(label))?;
                 }
-                Item::Submenu { label, items } => {
-                    let inner = build(items, values)?;
+                Item::Submenu { label, items } | Item::Columns { label, items } => {
+                    let rows = if matches!(item, Item::Columns { .. }) { ROWS } else { usize::MAX };
+                    let inner = build(items, values, rows)?;
                     AppendMenuW(menu, MF_POPUP, inner.0 as usize, &escaped(label))?;
                 }
                 Item::Separator => AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?,
