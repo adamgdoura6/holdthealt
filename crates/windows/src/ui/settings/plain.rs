@@ -1,48 +1,21 @@
-//! The settings window: ordinary Windows controls, one per row. It only shows a [`Form`] and reports what was changed.
+//! The settings with ordinary Windows controls, one per row.
 use std::cell::{Cell, RefCell};
 
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Gdi::*,
-        System::{LibraryLoader::GetModuleHandleW, SystemInformation::GetTickCount64},
+        System::SystemInformation::GetTickCount64,
         UI::{Controls::CB_SETMINVISIBLE, HiDpi::*, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
     },
     core::{HSTRING, PCWSTR, Result, w},
 };
 
-use super::window::{Event, queue};
-
-/// What the user changed. Numbers are places in the lists of the [`Form`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
-    Language(usize),
-    Microphone(usize),
-    Shortcut(usize),
-    LiveWords(bool),
-    Sounds(bool),
-    StartWithWindows(bool),
-    Vocabulary,
-}
-
-/// The choices of one list, and which one is chosen.
-#[derive(Default)]
-pub struct List {
-    pub labels: Vec<String>,
-    pub chosen: Option<usize>,
-}
-
-#[derive(Default)]
-pub struct Form {
-    /// One line at the top, such as how far a download is.
-    pub status: String,
-    pub language: List,
-    pub microphone: List,
-    pub shortcut: List,
-    pub live_words: bool,
-    pub sounds: bool,
-    pub start_with_windows: bool,
-}
+use super::{
+    Change, Form,
+    frame::{self, scaled},
+};
+use crate::ui::window::{Event, queue};
 
 const STATUS: i32 = 100;
 const LANGUAGE: i32 = 101;
@@ -95,7 +68,7 @@ thread_local! {
 }
 
 /// Lets Tab, Esc and the underlined letters work. True if `message` was one of those.
-pub(super) fn handled(message: &MSG) -> bool {
+pub fn handled(message: &MSG) -> bool {
     let window = OPEN.get();
     !window.is_invalid() && (typed(message) || unsafe { IsDialogMessageW(window, message) }.as_bool())
 }
@@ -141,8 +114,7 @@ pub fn open(form: &Form) -> Result<()> {
         }
         show(form);
         let window = OPEN.get();
-        let _ = ShowWindow(window, if IsIconic(window).as_bool() { SW_RESTORE } else { SW_SHOW });
-        let _ = SetForegroundWindow(window);
+        frame::bring_to_front(window);
         let _ = SetFocus(GetDlgItem(Some(window), LANGUAGE).ok());
     }
     Ok(())
@@ -150,8 +122,14 @@ pub fn open(form: &Form) -> Result<()> {
 
 /// Shows new values in the open window.
 pub fn show(form: &Form) {
-    set_status(&form.status);
-    for (id, list) in [(LANGUAGE, &form.language), (MICROPHONE, &form.microphone), (SHORTCUT, &form.shortcut)] {
+    set_status(&form.status.text);
+    let mut languages = form.language.clone();
+    for (label, size) in languages.labels.iter_mut().zip(&form.downloads) {
+        if let Some(size) = size {
+            *label += &format!(", {size} to download");
+        }
+    }
+    for (id, list) in [(LANGUAGE, &languages), (MICROPHONE, &form.microphone), (SHORTCUT, &form.shortcut)] {
         // An open list is being used right now.
         if send(id, CB_GETDROPPEDSTATE, 0, 0) != 0 {
             continue;
@@ -190,57 +168,17 @@ fn send(id: i32, message: u32, wparam: usize, lparam: isize) -> isize {
 
 unsafe fn create() -> Result<()> {
     unsafe {
-        let instance = GetModuleHandleW(None)?;
-        let class = WNDCLASSW {
-            lpfnWndProc: Some(procedure),
-            hInstance: instance.into(),
-            hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as _)).unwrap_or_default(),
-            hCursor: LoadCursorW(None, IDC_ARROW)?,
-            hbrBackground: GetSysColorBrush(COLOR_WINDOW),
-            lpszClassName: w!("HoldTheAltSettings"),
-            ..Default::default()
-        };
-        RegisterClassW(&class); // fails harmlessly the second time
-        let mut at = POINT::default();
-        let _ = GetCursorPos(&mut at);
-        let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTOPRIMARY), &mut screen);
-        let area = screen.rcWork;
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let window = CreateWindowExW(
-            WS_EX_CONTROLPARENT,
-            class.lpszClassName,
-            w!("HoldTheAlt"),
-            style,
-            area.left,
-            area.top,
-            WIDTH,
-            HEIGHT,
-            None,
-            None,
-            Some(class.hInstance),
-            None,
-        )?;
+        let background = GetSysColorBrush(COLOR_WINDOW);
+        let window = frame::window(w!("HoldTheAltSettings"), Some(procedure), background, WIDTH, HEIGHT)?;
         OPEN.set(window);
         for (kind, text, id, extra, _) in CONTROLS {
             let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(extra as u32);
             let id = Some(HMENU(id as _));
             CreateWindowExW(Default::default(), kind, text, style, 0, 0, 0, 0, Some(window), id, None, None)?;
         }
-        let dpi = GetDpiForWindow(window);
-        let mut outer = RECT { right: scaled(WIDTH, dpi), bottom: scaled(HEIGHT, dpi), ..Default::default() };
-        AdjustWindowRectExForDpi(&mut outer, style, false, WS_EX_CONTROLPARENT, dpi)?;
-        let (width, height) = (outer.right - outer.left, outer.bottom - outer.top);
-        let x = area.left + (area.right - area.left - width) / 2;
-        let y = area.top + (area.bottom - area.top - height) / 2;
-        SetWindowPos(window, None, x, y.max(area.top), width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
-        arrange(window, dpi);
+        arrange(window, GetDpiForWindow(window));
         Ok(())
     }
-}
-
-fn scaled(size: i32, dpi: u32) -> i32 {
-    size * dpi as i32 / 96
 }
 
 /// Places the controls and sets their font for this screen's scale.
@@ -289,13 +227,7 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
                 SetTextColor(dc, COLORREF(GetSysColor(COLOR_WINDOWTEXT)));
                 return LRESULT(GetSysColorBrush(COLOR_WINDOW).0 as isize);
             }
-            WM_DPICHANGED => {
-                // SAFETY: Windows passes the size it suggests.
-                let to = &*(lparam.0 as *const RECT);
-                let (width, height) = (to.right - to.left, to.bottom - to.top);
-                let _ = SetWindowPos(window, None, to.left, to.top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
-                arrange(window, (wparam.0 & 0xFFFF) as u32);
-            }
+            WM_DPICHANGED => arrange(window, frame::moved_to_other_scale(window, wparam.0, lparam.0)),
             WM_DESTROY => {
                 OPEN.set(HWND::default());
                 let _ = DeleteObject(FONT.take().into());

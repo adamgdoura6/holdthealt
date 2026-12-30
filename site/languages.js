@@ -1,5 +1,5 @@
 // The language menu: a button and a list that can be searched, in English or in the language's own name.
-function languageMenu({ button, panel, search, list, nothing, changed }) {
+function languageMenu({ button, panel, search, list, nothing, changed, start = preferred() }) {
   const own = code => {
     const base = code.split(/[-_]/)[0];
     try {
@@ -27,13 +27,13 @@ function languageMenu({ button, panel, search, list, nothing, changed }) {
   });
   let chosen = null, marked = null;
 
-  function choose(choice) {
+  function choose(choice, tell = true) {
     const before = chosen;
     before?.row.setAttribute('aria-selected', 'false');
     chosen = choice;
     choice.row.setAttribute('aria-selected', 'true');
     button.querySelector('span').textContent = choice.language.name;
-    if (before && before !== choice) changed(choice.language);
+    if (tell && before && before !== choice) changed(choice.language);
   }
 
   function mark(choice, scroll = true) {
@@ -96,7 +96,11 @@ function languageMenu({ button, panel, search, list, nothing, changed }) {
     } else return;
     event.preventDefault();
   });
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape') close(true); });
+  panel.addEventListener('keydown', event => { 
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    close(true);
+  });
   addEventListener('pointerdown', event => {
     if (!panel.contains(event.target) && !button.contains(event.target)) close();
   });
@@ -104,8 +108,10 @@ function languageMenu({ button, panel, search, list, nothing, changed }) {
     if (event.relatedTarget && !panel.contains(event.relatedTarget) && event.relatedTarget !== button) close();
   });
 
-  choose(choices.find(choice => choice.language.code === preferred()));
-  return { get language() { return chosen.language; }, close };
+  choose(choices.find(choice => choice.language.code === start));
+  /** Shows another choice without reporting it as a change. */
+  const select = code => choose(choices.find(choice => choice.language.code === code) ?? chosen, false);
+  return { get language() { return chosen.language; }, close, select };
 }
 
 /** The first of the visitor's browser languages that we have, or English. */

@@ -36,6 +36,8 @@ pub enum Event {
     OpenSettings,
     /// In the settings window.
     Changed(Change),
+    /// WebView2 does not work here, and why.
+    NoWebView(String),
     /// Explorer restarted and forgot the tray icon.
     TaskbarRestarted,
     Timer(usize),

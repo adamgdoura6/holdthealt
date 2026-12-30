@@ -57,6 +57,7 @@ Filename: "{app}\HoldTheAlt.exe"; Description: "Start HoldTheAlt"; Flags: nowait
 [UninstallDelete]
 ; Downloaded languages. Settings and vocabulary, in the roaming folder, stay.
 Type: filesandordirs; Name: "{localappdata}\HoldTheAlt\models"
+Type: filesandordirs; Name: "{localappdata}\HoldTheAlt\webview"
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im HoldTheAlt.exe"; Flags: runhidden; RunOnceId: "Close"

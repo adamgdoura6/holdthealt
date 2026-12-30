@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>HoldTheAlt settings</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:#ffd43b;color:#111;user-select:none;cursor:default;color-scheme:light;font:16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}:focus-visible{outline:3px solid #111;outline-offset:3px;border-radius:8px}
+.sides{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);height:100%}main{height:100%}
+.sun{background:#ffd43b;padding:22px 32px 28px;display:flex;flex-direction:column}
+h1{margin:0;font:700 38px/1.05 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;text-wrap:balance}
+.sun p{margin:10px 0 0}
+#big{align-self:center;margin:auto 0;width:212px;height:148px;padding:0 0 14px;border:0;border-radius:22px;background:#111;}
+#big span{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;height:134px;padding:18px 22px;border:3px solid #111;border-radius:22px 22px 18px 18px;background:#fff;font-weight:600;font-size:34px;line-height:1;transition:transform .07s}#big.on span{transform:translateY(10px)}
+#big svg{width:104px;height:26px;opacity:0;transition:opacity .12s}#big.on svg{opacity:1}#big rect{fill:#000}#big path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}
+.keys{display:flex;gap:8px;margin-top:8px}.keys button{flex:1 1 auto;min-height:44px;padding:0 10px;border:2px solid #111;border-radius:10px;background:none;font-weight:600;font-size:15px;white-space:nowrap;cursor:pointer}.keys [aria-checked=true]{background:#111;color:#fff}
+.set{background:#fff;overflow-y:auto;padding:22px 32px 24px;display:flex;flex-direction:column}
+.row{position:relative;margin-bottom:16px}.row>b{display:block;margin-bottom:6px}
+.drop{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 16px;border:2px solid #111;border-radius:10px;background:#fff;text-align:left;cursor:pointer}.drop svg{flex:none;width:12px;fill:none;stroke:#111;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.drop span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#load{position:absolute;left:2px;bottom:2px;height:4px;border-radius:0 2px 2px 8px;background:#ffd43b}
+.panel{max-height:380px;position:absolute;z-index:3;top:calc(100% + 6px);left:0;right:0;display:flex;flex-direction:column;border:2px solid #111;border-radius:12px;background:#fff;box-shadow:0 20px 40px -14px #0007;overflow:hidden}
+#find{flex:none;padding:12px 16px;border:0;border-bottom:2px solid #111;outline:0;background:#fff}#find::placeholder{color:#5a5a5a}
+ul{flex:1;margin:0;padding:6px;list-style:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#111 transparent}
+li{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:42px;padding:6px 10px;border-radius:7px;cursor:pointer}li small{font-size:14px;color:#5a5a5a;text-align:right}
+li.marked,#mics li:hover{background:#ffd43b}li[aria-selected=true]{background:#111!important;color:#fff}li[aria-selected=true] small{color:#cfcfcf}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:46px;cursor:pointer}
+.switch input{appearance:none;flex:none;width:46px;height:26px;margin:0;border:2px solid #111;border-radius:13px;background:#fff;cursor:pointer;transition:background .12s}.switch input::before{content:"";display:block;width:14px;height:14px;margin:4px;border-radius:50%;background:#111;transition:transform .12s}.switch input:checked{background:#ffd43b}.switch input:checked::before{transform:translateX(20px)}
+.words{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:46px}.words button{min-height:44px;padding:0;border:0;background:none;font-weight:600;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.foot{margin:auto 0 0;padding-top:14px;font-size:14px;color:#5a5a5a}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main aria-label="HoldTheAlt settings window">
+<div class="sides">
+<section class="sun">
+<h1 id="title">Hold Alt and talk.</h1><p id="status" role="status">Let go, and your words are typed.</p>
+<div id="big" aria-hidden="true"><span><svg viewBox="-54 -13 108 26" aria-hidden="true"><rect x="-54" y="-13" width="108" height="26" rx="13"/><path id="wave" d="M-44 0H44"/></svg><em id="cap" style="font-style:normal">Alt</em></span></div>
+<div class="keys" id="keys" role="radiogroup" aria-label="Key to hold"></div>
+</section>
+<section class="set">
+<div class="row"><b id="l1">I speak</b><button class="drop" id="language" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l1 chosen"><span id="chosen"></span><svg viewBox="0 0 12 8"><path d="M1 1.500l5 5 5-5"/></svg></button><i id="load" hidden></i>
+<div class="panel" id="menu" hidden><input id="find" type="text" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Find a language" placeholder="Find a language" autocomplete="off" spellcheck="false"><ul id="list" role="listbox" aria-label="Languages"></ul><p id="none" hidden style="margin:0;padding:14px 16px">No language by that name.</p></div></div>
+<div class="row"><b id="l2">Microphone</b><button class="drop" id="mic" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l2 micname"><span id="micname">Windows default</span><svg viewBox="0 0 12 8"><path d="M1 1.500l5 5 5-5"/></svg></button><div class="panel" id="mics" hidden><ul role="listbox" aria-label="Microphones"></ul></div></div>
+<label class="switch">Show words while I speak<input type="checkbox" role="switch" checked id="live"></label>
+<label class="switch">Play sounds<input type="checkbox" role="switch" checked id="sounds"></label>
+<label class="switch">Start with Windows<input type="checkbox" role="switch" checked id="start"></label>
+<div class="words"><span>Names and jargon</span><button id="words">Edit my words</button></div>
+<p class="foot">Ctrl + Alt + H opens this window from anywhere.</p>
+</section>
+</div>
+</main>
+<script>
+/* language menu */
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,tell=m=>chrome.webview.postMessage(m);
+let frame=0,menu=null;
+function draw(t){let p='';for(let x=-44;x<=44;x+=2)p+=(p?'L':'M')+x+' '+(still?0:Math.sin(x*.21+t/95)*Math.sin(x*.09-t/160)*8*Math.cos(x/88*Math.PI)).toFixed(2);$('wave').setAttribute('d',p);frame=requestAnimationFrame(draw)}
+function listening(on){$('big').classList.toggle('on',on);cancelAnimationFrame(frame);if(on)frame=requestAnimationFrame(draw)}
+function status({text,percent,idle}){$('status').textContent=idle?'Let go, and your words are typed.':text;$('load').hidden=percent==null;$('load').style.width=`calc(${percent??0}% - 4px)`}
+function keys({labels,chosen}){
+  const had=$('keys').contains(document.activeElement),name=(labels[chosen]??'').replace('Left ','');
+  $('title').textContent=`Hold ${name} and talk.`;$('cap').textContent=name;$('cap').style.fontSize=name.length>4?'25px':'';
+  $('keys').replaceChildren(...labels.map((l,i)=>{const b=document.createElement('button');b.role='radio';b.ariaChecked=i===chosen;b.tabIndex=i===chosen?0:-1;b.textContent=l.replace('Left ','');b.onclick=()=>{keys({labels,chosen:i});tell({shortcut:i});$('keys').children[i].focus()};return b}));
+  if(had)$('keys').children[chosen]?.focus();
+}
+$('keys').onkeydown=e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const a=[...$('keys').children];a[(a.indexOf(document.activeElement)+d+a.length)%a.length].click()};
+const ml=$('mics').querySelector('ul'),shut=back=>{$('mics').hidden=true;$('mic').ariaExpanded='false';if(back)$('mic').focus()};
+function mics({labels,chosen}){
+  $('micname').textContent=labels[chosen]??'Not connected';
+  ml.replaceChildren(...labels.map((l,i)=>{const li=document.createElement('li');li.role='option';li.tabIndex=-1;li.ariaSelected=i===chosen;li.textContent=l;li.onclick=()=>{mics({labels,chosen:i});tell({microphone:i});shut(true)};return li}));
+}
+$('mic').onclick=()=>{const open=$('mics').hidden;$('mics').hidden=!open;$('mic').ariaExpanded=String(open);if(open)(ml.querySelector('[aria-selected=true]')??ml.firstChild).focus()};
+ml.onkeydown=e=>{const at=document.activeElement;if(e.key==='ArrowDown')at.nextSibling?.focus();else if(e.key==='ArrowUp')at.previousSibling?.focus();else if(e.key==='Enter'||e.key===' ')at.click();else if(e.key==='Escape')shut(true);else if(e.key==='Tab')return shut(true);else return;e.preventDefault()};
+addEventListener('pointerdown',e=>{if(!$('mic').parentElement.contains(e.target))shut()});
+const ticks={live:'live_words',sounds:'sounds',start:'start_with_windows'};
+for(const id in ticks)$(id).onchange=()=>tell({[ticks[id]]:$(id).checked});
+$('words').onclick=()=>tell('vocabulary');
+function form(f){
+  status(f.status);keys(f.shortcut);if($('mics').hidden)mics(f.microphone);
+  for(const id in ticks)$(id).checked=f[ticks[id]];
+  const code=f.codes[f.language.chosen]??'en';
+  if(menu)return menu.select(code);
+  window.LANGUAGES=f.codes.map((code,i)=>({code,name:f.language.labels[i]}));
+  menu=languageMenu({button:$('language'),panel:$('menu'),search:$('find'),list:$('list'),nothing:$('none'),start:code,changed:l=>tell({language:f.codes.indexOf(l.code)})});
+  $('language').focus({focusVisible:false});
+}
+chrome.webview.addEventListener('message',({data:d})=>{if(d.form)form(d.form);if(d.status)status(d.status);if(d.listening!=null)listening(d.listening)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented)tell('close');if(e.key==='Alt')e.preventDefault()});
+tell('ready');
+}
+</script>
+</body>
+</html>

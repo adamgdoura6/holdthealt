@@ -37,6 +37,11 @@ pub fn downloaded_model(name: &str) -> PathBuf {
     folder("LOCALAPPDATA").join("models").join(name)
 }
 
+/// What WebView2 keeps for the settings page.
+pub fn web_view() -> PathBuf {
+    folder("LOCALAPPDATA").join("webview")
+}
+
 /// Never pass anything the user said or that was on screen.
 pub fn log(line: &str) {
     const LARGEST: u64 = 1 << 20;

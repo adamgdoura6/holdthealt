@@ -28,7 +28,9 @@ To update, run the newer installer. To remove it, use Settings > Apps. Your sett
 
 ## Privacy
 
-The only time HoldTheAlt goes online is to download a language you chose, from tinyasr's page on GitHub.
+The only time HoldTheAlt goes online is to download a language you chose, from tinyasr's page on GitHub. The settings
+window is drawn by Windows' own WebView2, a part of Microsoft Edge, which may contact Microsoft while it is open. It
+never sees what you say.
 
 Audio is only held in memory and is never saved. To spell names correctly, HoldTheAlt reads the title of the window you
 are in and up to 500 characters before the cursor, except in password fields. None of it leaves your PC or is saved. The

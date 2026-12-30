@@ -30,7 +30,7 @@ use holdthealt_windows::{
     system,
     ui::{
         indicator::Indicator,
-        settings::{self as settings_window, Change, Form, List},
+        settings::{self as settings_window, Change, Form, List, Status},
         tray::{Item, Tray},
         window::{Event, Window},
     },
@@ -209,6 +209,7 @@ impl App {
             Event::Tray => return self.menu(),
             Event::OpenSettings => self.open_settings(),
             Event::Changed(change) => self.changed(change),
+            Event::NoWebView(reason) => self.open_plain_settings(&reason),
             Event::Timer(CHOOSE_LANGUAGE) => {
                 self.window.stop_timer(CHOOSE_LANGUAGE);
                 if let Some(language) = self.picked.take() {
@@ -466,6 +467,7 @@ impl App {
             self.frame_at = Instant::now();
         }
         self.capsule.set_mode(mode);
+        settings_window::set_listening(mode == Mode::Listening);
         self.window.start_timer(FRAME, 15);
     }
 
@@ -529,7 +531,17 @@ impl App {
 
     fn open_settings(&mut self) {
         let form = self.form();
-        if let Err(e) = settings_window::open(&form) {
+        match settings_window::open(&form, &files::web_view()) {
+            Ok(()) => self.window.start_timer(PROGRESS, 500),
+            Err(e) => self.open_plain_settings(&e.to_string()),
+        }
+    }
+
+    fn open_plain_settings(&mut self, reason: &str) {
+        files::log(&format!("no WebView2: {reason}"));
+        settings_window::use_plain();
+        let form = self.form();
+        if let Err(e) = settings_window::open(&form, &files::web_view()) {
             files::log(&format!("settings window: {e}"));
         }
         self.window.start_timer(PROGRESS, 500);
@@ -549,18 +561,17 @@ impl App {
         let all = languages::all();
         let s = &self.settings;
         let language = self.downloads.wanted().map_or(s.language.as_str(), |l| l.code);
-        let label = |l: &Language| {
-            let here = files::model(&l.pack.file()).exists();
-            if here { l.name.into() } else { format!("{}, {} to download", l.name, megabytes(*l)) }
-        };
+        let size = |l: &Language| (!files::model(&l.pack.file()).exists()).then(|| megabytes(*l));
         let devices = microphone::devices().unwrap_or_default();
         self.microphones = [None].into_iter().chain(devices.iter().map(|d| Some(d.id.clone()))).collect();
         Form {
             status: self.status(),
             language: List {
-                labels: all.iter().map(label).collect(),
+                labels: all.iter().map(|l| l.name.into()).collect(),
                 chosen: all.iter().position(|l| l.code == language),
             },
+            codes: all.iter().map(|l| l.code).collect(),
+            downloads: all.iter().map(size).collect(),
             microphone: List {
                 labels: ["Windows default".into()].into_iter().chain(devices.into_iter().map(|d| d.name)).collect(),
                 chosen: self.microphones.iter().position(|id| *id == s.microphone),
@@ -575,14 +586,14 @@ impl App {
         }
     }
 
-    fn status(&self) -> String {
-        if let Some((name, percent)) = self.downloads.progress() {
-            return format!("Downloading {name}, {percent}%");
-        }
-        if !self.ready {
-            return "Starting".into();
-        }
-        format!("Hold {}, speak, then let go.", self.settings.shortcut.label())
+    fn status(&self) -> Status {
+        let progress = self.downloads.progress();
+        let text = match progress {
+            Some((name, percent)) => format!("Downloading {name}, {percent}%"),
+            None if !self.ready => "Starting".into(),
+            None => format!("Hold {}, speak, then let go.", self.settings.shortcut.label()),
+        };
+        Status { text, percent: progress.map(|(_, percent)| percent), idle: self.ready && progress.is_none() }
     }
 
     fn changed(&mut self, change: Change) {
