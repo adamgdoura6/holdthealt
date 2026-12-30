@@ -1,5 +1,5 @@
 ; Built with: iscc /DVersion=1.2.3 installer\holdthealt.iss
-; Takes the files from dist\HoldTheAlt and writes dist\HoldTheAlt-Setup-<version>.exe
+; Takes the files from dist\HoldTheAlt and writes dist\HoldTheAlt-Setup.exe
 #ifndef Version
   #error Pass /DVersion=
 #endif
@@ -29,7 +29,8 @@ CloseApplications=force
 RestartApplications=no
 SourceDir=..\dist\HoldTheAlt
 OutputDir=..
-OutputBaseFilename=HoldTheAlt-Setup-{#Version}
+; Without the version, so that the website's link to the latest release always works.
+OutputBaseFilename=HoldTheAlt-Setup
 Compression=lzma2/max
 SolidCompression=yes
 

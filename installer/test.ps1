@@ -1,6 +1,6 @@
 # Installs HoldTheAlt the way a user would, on a machine that can be thrown away (GitHub's).
 $ErrorActionPreference = "Stop"
-$setup = (Get-Item dist/HoldTheAlt-Setup-*.exe).FullName
+$setup = (Get-Item dist/HoldTheAlt-Setup.exe).FullName
 $folder = "$env:LOCALAPPDATA/Programs/HoldTheAlt"
 $log = "$env:LOCALAPPDATA/HoldTheAlt/holdthealt.log"
 $run = "HKCU:/Software/Microsoft/Windows/CurrentVersion/Run"

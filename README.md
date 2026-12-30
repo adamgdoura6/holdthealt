@@ -4,7 +4,10 @@ Dictation for Windows that stays on your PC. Hold the **left Alt** key, speak, l
 No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
 [TinyDictate](https://github.com/caliperdynamics/TinyDictate) for the Mac.
 
-**Status: early prototype.** Download the installer from [Releases](../../releases). It needs no administrator rights.
+**[Download for Windows](https://github.com/adamgdoura6/holdthealt/releases/latest/download/HoldTheAlt-Setup.exe)** or
+[try it in your browser](https://adamgdoura6.github.io/holdthealt/) first.
+
+This is an early version. The installer needs no administrator rights.
 It is not signed yet, so Windows may warn you: choose **More info > Run anyway**.
 
 ## Use
@@ -41,6 +44,9 @@ cargo run --release -p holdthealt
 
 `crates/core` holds everything that does not need Windows and can be tested anywhere with
 `cargo test -p holdthealt-core --release`. `crates/windows` talks to Windows, and `crates/app` ties them together.
+
+`site` is the website. Get its speech files with `uv run --no-project scripts/fetch_site_speech.py`, then serve the folder
+with any web server.
 
 ## Licence
 
