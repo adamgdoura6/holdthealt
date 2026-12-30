@@ -1,7 +1,7 @@
 // The Alt key on the page. It really dictates: the first hold asks for the microphone and fetches the speech model.
 const $ = id => document.getElementById(id);
 const demo = $('demo'), words = $('words'), wave = $('wave'), key = $('key'), hint = $('hint');
-const box = $('text'), language = $('language');
+const box = $('text');
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const HOLD = 200, TAIL = 150, IDLE = 60_000, LONGEST = 60_000;
 const READY = 'Hold Alt, or this key, and speak.';
@@ -28,6 +28,7 @@ function down() {
   if (held) return;
   clearTimeout(timer);
   held = true;
+  menu.close();
   from = performance.now();
   demo.classList.add('on');
   voice.down();
@@ -44,8 +45,13 @@ function up(cancelled = false) {
   voice.up(cancelled || performance.now() - from < HOLD);
 }
 
+// Chinese, Japanese, Thai, Lao, Burmese and Khmer are written without spaces.
+const SPACELESS = '[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Myanmar}\\p{sc=Khmer}\\u3000-\\u303f\\uff00-\\uffef]';
+const together = new RegExp(`${SPACELESS}\\n${SPACELESS}`, 'u');
+const join = (before, text) => before + (!before || !text || together.test(`${before.slice(-1)}\n${text[0]}`) ? '' : ' ') + text;
+
 const voice = {
-  worker: null, ready: false, part: 0, id: 0, before: '', microphone: null, context: null, idle: 0, limit: 0, tail: 0,
+  worker: null, pack: '', ready: false, part: 0, id: 0, before: '', microphone: null, context: null, idle: 0, limit: 0, tail: 0,
   async down() {
     clearTimeout(voice.idle);
     if (voice.tail) voice.finish();
@@ -60,9 +66,9 @@ const voice = {
       hint.textContent = refusal(error);
       return;
     }
-    voice.load();
+    voice.load(menu.language);
     // Until the model is there, the worker keeps what it hears and catches up afterwards.
-    if (held && id === voice.id) voice.worker.postMessage({ type: 'start', id, language: language.value });
+    if (held && id === voice.id) voice.worker.postMessage({ type: 'start', id, language: menu.language.code });
     voice.explain();
   },
   up(cancelled) {
@@ -84,16 +90,33 @@ const voice = {
     voice.tail = 0;
     voice.worker?.postMessage({ type: 'stop' });
   },
-  load() {
-    if (voice.worker) return;
-    voice.part = 0;
-    voice.worker = new Worker('speech/worker.js?2');
+  load({ pack, size }) {
+    if (voice.worker && voice.pack === pack) return;
+    voice.unload();
+    voice.pack = pack;
+    voice.worker = new Worker('speech/worker.js?3');
     voice.worker.onmessage = voice.reply;
     voice.worker.onerror = event => voice.failed(event.message);
-    voice.worker.postMessage({ type: 'load' });
+    voice.worker.postMessage({ type: 'load', pack, size });
+  },
+  /** One language pack is kept at a time, so a phone does not run out of memory. */
+  unload() {
+    clearTimeout(voice.tail);
+    voice.tail = 0;
+    voice.worker?.terminate();
+    voice.worker = null;
+    voice.ready = false;
+    voice.part = 0;
+    voice.before = words.textContent; // a final text that was still on its way no longer comes
+  },
+  /** Fetches a newly chosen language at once, but only for visitors who have already started. */
+  changed(language) {
+    if (!voice.worker) return;
+    voice.load(language);
+    voice.explain();
   },
   explain() {
-    if (!voice.ready) hint.textContent = `Getting ready, ${Math.round(voice.part * 100)}%. Only needed the first time.`;
+    if (!voice.ready) hint.textContent = `Getting ${menu.language.name} ready, ${Math.round(voice.part * 100)}%.`;
     else hint.textContent = held ? 'Listening. Let go when you are done.' : READY;
   },
   heard(samples) {
@@ -109,7 +132,7 @@ const voice = {
     if (data.type === 'progress' || data.type === 'ready') return voice.explain();
     // The final text counts even if the visitor is already speaking again.
     if (data.type === 'live' && data.id !== voice.id) return;
-    const text = data.text && voice.before ? `${voice.before} ${data.text}` : data.text || voice.before;
+    const text = join(voice.before, data.text);
     show(text);
     if (data.type === 'final') {
       voice.before = text;
@@ -119,13 +142,16 @@ const voice = {
   failed(error) {
     console.error(error);
     up(true);
-    voice.worker?.terminate();
-    voice.worker = null;
-    voice.ready = false;
+    voice.unload();
     closeMicrophone();
     hint.textContent = 'Speech could not start. Hold the key to try again. The app itself does not need a browser.';
   },
 };
+
+const menu = languageMenu({
+  button: $('language'), panel: $('languages-menu'), search: $('find'), list: $('list'), nothing: $('nothing'),
+  changed: language => voice.changed(language),
+});
 
 const refusal = error => error?.name === 'NotFoundError'
   ? 'No microphone was found.'

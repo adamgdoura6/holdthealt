@@ -1,6 +1,9 @@
-"""Downloads what the website needs to recognize speech into site/speech/. Needs only Python itself."""
+"""Downloads what the website needs to recognize speech into site/speech/, and lists the app's languages for it.
+Needs only Python itself."""
 
 import hashlib
+import json
+import re
 import urllib.request
 from pathlib import Path
 
@@ -18,6 +21,20 @@ FILES = {
 }
 
 
+
+def languages(root: Path) -> list[dict]:
+    """Every language in the app's own list. The page fetches the packs it does not have straight from tinyasr."""
+    source = (root / "crates/core/src/languages/packs.rs").read_text(encoding="utf-8")
+    found = []
+    for name, size, inside in re.findall(r'name: "(.+?)",\s+size: (\d+),.*?languages: &\[(.*?)\],', source, re.DOTALL):
+        pack = f"{name}.bin" if f"{name}.bin" in FILES else f"{SOURCE}/models/{name}.tzf.gz"
+        for code, language in re.findall(r'\("(.+?)", "(.+?)"\)', inside):
+            found.append({"code": code, "name": language, "pack": pack, "size": int(size)})
+    if len(found) != source.count('("'):
+        raise SystemExit("Some languages in packs.rs could not be read")
+    return sorted(found, key=lambda language: language["name"])
+
+
 def main() -> None:
     root = Path(__file__).parent.parent
     folder = root / "site" / "speech"
@@ -31,6 +48,8 @@ def main() -> None:
         if hashlib.sha256(data).hexdigest() != wanted:
             raise SystemExit(f"{name}: the download does not match its checksum")
         target.write_bytes(data)
+    listed = json.dumps(languages(root), ensure_ascii=False)
+    (folder / "languages.js").write_text(f"const LANGUAGES = {listed};\n", encoding="utf-8")
     (folder / "tinyasr-LICENSE.txt").write_bytes((root / "vendor/tinyasr/LICENSE").read_bytes())
     (folder / "NOTICES.txt").write_bytes((root / "THIRD_PARTY_NOTICES.md").read_bytes())
     print(f"The website is ready in {folder.parent}")

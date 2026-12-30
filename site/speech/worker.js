@@ -1,7 +1,7 @@
 // Runs tinyasr in the browser. Audio goes in, text comes out, and nothing is sent anywhere.
-// in:  {type:'load'} | {type:'start', id, language} | {type:'audio', samples} | {type:'stop'} | {type:'cancel'}
+// in:  {type:'load', pack, size} | {type:'start', id, language} | {type:'audio', samples} | {type:'stop'} | {type:'cancel'}
 // out: {type:'progress', part} | {type:'ready'} | {type:'live'|'final', id, text} | {type:'failed', error}
-const PACK = 'en-ru-uk.bin', PACK_BYTES = 33400935, RATE = 16000, BEAM = 4;
+const RATE = 16000, BEAM = 4;
 let asr, models = 0, loading, current = null;
 
 const bytes = () => new Uint8Array(asr.memory.buffer);
@@ -51,14 +51,14 @@ async function engine() {
   throw new Error('This browser is too old');
 }
 
-async function load() {
-  const [exports, vad, pack] = await Promise.all([
+async function load({ pack, size }) {
+  const [exports, vad, model] = await Promise.all([
     engine(),
     unpacked('silero-vad.bin'),
-    unpacked(PACK, received => postMessage({ type: 'progress', part: Math.min(1, received / PACK_BYTES) })),
+    unpacked(pack, received => postMessage({ type: 'progress', part: Math.min(1, received / size) })),
   ]);
   asr = exports;
-  models = lend(pack, p => lend(vad, v => made((e, n) => asr.tinyasr_load(p, pack.length, v, vad.length, e, n))));
+  models = lend(model, p => lend(vad, v => made((e, n) => asr.tinyasr_load(p, model.length, v, vad.length, e, n))));
 }
 
 function append(words, to = '') {
@@ -118,12 +118,14 @@ function stop() {
   let result = '';
   for (let words; (words = asr.tinyasr_file_next(file)); ) result = append(JSON.parse(read(words)), result);
   asr.tinyasr_file_free(file);
+  // tinyasr ends every text with a Latin full stop, even after another script's own, and in Thai and Lao, which use none.
+  result = result.replace(/([。？！؟۔։।॥။។៕\u0e00-\u0eff])\.+$/u, '$1');
   postMessage({ type: 'final', id, text: result });
 }
 
 onmessage = async ({ data }) => {
   try {
-    if (data.type === 'load') loading = load().then(() => postMessage({ type: 'ready' }));
+    if (data.type === 'load') loading = load(data).then(() => postMessage({ type: 'ready' }));
     await loading; // sound that arrives meanwhile waits here, in order
     if (data.type === 'start') start(data);
     if (data.type === 'cancel') cancel();

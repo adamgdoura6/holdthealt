@@ -5,3 +5,4 @@
 /site/speech/*.bin
 /site/speech/*.wasm
 /site/speech/*.txt
+/site/speech/languages.js

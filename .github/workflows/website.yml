@@ -3,7 +3,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [site/**, scripts/fetch_site_speech.py, THIRD_PARTY_NOTICES.md, .github/workflows/website.yml]
+    paths: [site/**, scripts/fetch_site_speech.py, crates/core/src/languages/packs.rs, THIRD_PARTY_NOTICES.md, .github/workflows/website.yml]
   workflow_dispatch:
 
 permissions:
