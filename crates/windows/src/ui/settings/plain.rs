@@ -52,7 +52,7 @@ const CONTROLS: [Control; 13] = [
     (BUTTON, w!("Show &words while speaking"), LIVE_WORDS, TICK, [24, 194, 432, 28]),
     (BUTTON, w!("&Sounds"), SOUNDS, TICK, [24, 226, 432, 28]),
     (BUTTON, w!("Start with &Windows"), START, TICK, [24, 258, 432, 28]),
-    (TEXT, w!("When this window is closed, HoldTheAlt keeps running beside the clock. Ctrl + Alt + H opens it again."), LABEL, 0, [24, 300, 432, 44]),
+    (TEXT, w!("Ctrl + Alt + H opens this window from anywhere."), LABEL, 0, [24, 300, 432, 44]),
     (BUTTON, w!("&Edit word list…"), VOCABULARY, PUSH, [24, 358, 150, 32]),
     (BUTTON, w!("Close"), CLOSE, PUSH, [356, 358, 100, 32]),
 ];

@@ -1,4 +1,4 @@
-//! The icon beside the clock and its menu.
+//! The tray icon and its menu.
 use holdthealt_core::capsule::icon;
 use windows::{
     Win32::{
