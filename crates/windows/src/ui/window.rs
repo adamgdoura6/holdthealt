@@ -30,6 +30,8 @@ pub enum Event {
     Timer(usize),
     /// Another thread called [`Waker::wake`].
     Wake,
+    /// Windows is shutting down, or the installer is replacing the app.
+    Quit,
 }
 
 thread_local! {
@@ -126,6 +128,8 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         WM_KEY => keyboard::decode(wparam.0).map(|e| Event::Key(e, Key::unpack(lparam.0))),
         WM_TRAY => matches!(lparam.0 as u32 & 0xFFFF, WM_LBUTTONUP | WM_RBUTTONUP).then_some(Event::Tray),
         WM_WAKE => Some(Event::Wake),
+        WM_CLOSE => Some(Event::Quit),
+        WM_ENDSESSION if wparam.0 != 0 => Some(Event::Quit),
         WM_TIMER => Some(Event::Timer(wparam.0)),
         WM_INPUT => clicked(HRAWINPUT(lparam.0 as _)).then_some(Event::Click),
         m if Some(&m) == TASKBAR_CREATED.get() => Some(Event::TaskbarRestarted),

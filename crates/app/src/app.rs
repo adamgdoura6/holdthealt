@@ -176,6 +176,7 @@ impl App {
             }
             Event::TaskbarRestarted => self.tray.show(),
             Event::Tray => return self.menu(),
+            Event::Quit => return ControlFlow::Break(()),
             Event::Timer(_) | Event::Wake => {}
         }
         ControlFlow::Continue(())
