@@ -11,7 +11,7 @@ use windows::{
     core::{Result, w},
 };
 
-use crate::input::keyboard;
+use crate::input::{keyboard, keys::Key};
 
 pub(crate) const WM_KEY: u32 = WM_APP + 1;
 pub(crate) const WM_TRAY: u32 = WM_APP + 2;
@@ -19,7 +19,8 @@ const WM_WAKE: u32 = WM_APP + 3;
 
 #[derive(Debug)]
 pub enum Event {
-    Key(KeyEvent),
+    /// With the key to replay, if a cancelled shortcut was hidden from the app in front.
+    Key(KeyEvent, Option<Key>),
     /// A mouse button, only while [`Window::watch_mouse`] is on.
     Click,
     /// The tray icon was clicked.
@@ -122,7 +123,7 @@ impl Window {
 
 unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let event = match message {
-        WM_KEY => keyboard::decode(wparam.0).map(Event::Key),
+        WM_KEY => keyboard::decode(wparam.0).map(|e| Event::Key(e, Key::unpack(lparam.0))),
         WM_TRAY => matches!(lparam.0 as u32 & 0xFFFF, WM_LBUTTONUP | WM_RBUTTONUP).then_some(Event::Tray),
         WM_WAKE => Some(Event::Wake),
         WM_TIMER => Some(Event::Timer(wparam.0)),

@@ -1,7 +1,7 @@
 //! Records the microphone as 16 kHz mono. Windows does the conversion from whatever the device delivers.
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::{self, JoinHandle},
@@ -31,6 +31,21 @@ pub struct Device {
     pub name: String,
 }
 
+/// Watches a recording from another thread.
+#[derive(Clone)]
+pub struct Meter(Arc<Shared>);
+
+impl Meter {
+    /// How loud it is now (RMS).
+    pub fn loudness(&self) -> f32 {
+        f32::from_bits(self.0.level.load(Ordering::Relaxed))
+    }
+
+    pub fn failed(&self) -> bool {
+        self.0.failed.load(Ordering::Relaxed)
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     stop: AtomicBool,
@@ -38,11 +53,12 @@ struct Shared {
     level: AtomicU32,
     /// Milliseconds from the start to the first sound; 0 until then.
     delay: AtomicU32,
+    samples: Mutex<Vec<f32>>,
 }
 
 pub struct Recording {
     shared: Arc<Shared>,
-    thread: JoinHandle<Result<Vec<f32>>>,
+    thread: JoinHandle<Result<()>>,
 }
 
 impl Recording {
@@ -58,13 +74,14 @@ impl Recording {
         Recording { shared, thread }
     }
 
-    /// How loud it is now (RMS).
-    pub fn loudness(&self) -> f32 {
-        f32::from_bits(self.shared.level.load(Ordering::Relaxed))
+    pub fn meter(&self) -> Meter {
+        Meter(self.shared.clone())
     }
 
-    pub fn failed(&self) -> bool {
-        self.shared.failed.load(Ordering::Relaxed)
+    /// The samples after the first `known`.
+    pub fn since(&self, known: usize) -> Vec<f32> {
+        let samples = self.shared.samples.lock().unwrap_or_else(PoisonError::into_inner);
+        samples.get(known..).unwrap_or_default().to_vec()
     }
 
     /// Lets go of the microphone and drops the audio.
@@ -79,12 +96,13 @@ impl Recording {
 
     /// Waits for the last words: call it from a thread that may wait.
     pub fn finish(self) -> std::result::Result<Vec<f32>, String> {
-        if !self.failed() {
+        if !self.meter().failed() {
             thread::sleep(TAIL);
         }
         self.shared.stop.store(true, Ordering::Relaxed);
         match self.thread.join() {
-            Ok(result) => result.map_err(|e| e.to_string()),
+            Ok(Ok(())) => Ok(std::mem::take(&mut *self.shared.samples.lock().unwrap_or_else(PoisonError::into_inner))),
+            Ok(Err(e)) => Err(e.to_string()),
             Err(_) => Err("the recording thread stopped".into()),
         }
     }
@@ -98,7 +116,7 @@ impl Drop for Event {
     }
 }
 
-fn record(device: Option<String>, shared: &Shared) -> Result<Vec<f32>> {
+fn record(device: Option<String>, shared: &Shared) -> Result<()> {
     let start = Instant::now();
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -120,23 +138,25 @@ fn record(device: Option<String>, shared: &Shared) -> Result<Vec<f32>> {
         client.SetEventHandle(ready.0)?;
         let capture: IAudioCaptureClient = client.GetService()?;
         client.Start()?;
-        let mut samples = Vec::with_capacity(SAMPLE_RATE * 30);
-        while !shared.stop.load(Ordering::Relaxed) && samples.len() < SAMPLE_RATE * LONGEST_SECONDS {
+        let mut count = 0;
+        let mut new = Vec::new();
+        while !shared.stop.load(Ordering::Relaxed) && count < SAMPLE_RATE * LONGEST_SECONDS {
             WaitForSingleObject(ready.0, 100);
-            let before = samples.len();
-            drain(&capture, &mut samples)?;
-            let new = &samples[before..];
+            drain(&capture, &mut new)?;
             if !new.is_empty() {
-                if before == 0 {
+                if count == 0 {
                     shared.delay.store(start.elapsed().as_millis() as u32, Ordering::Relaxed);
                 }
                 let rms = (new.iter().map(|s| s * s).sum::<f32>() / new.len() as f32).sqrt();
                 shared.level.store(rms.to_bits(), Ordering::Relaxed);
+                count += new.len();
+                shared.samples.lock().unwrap_or_else(PoisonError::into_inner).append(&mut new);
             }
         }
         client.Stop()?;
-        drain(&capture, &mut samples)?;
-        Ok(samples)
+        drain(&capture, &mut new)?;
+        shared.samples.lock().unwrap_or_else(PoisonError::into_inner).append(&mut new);
+        Ok(())
     }
 }
 

@@ -9,7 +9,7 @@ use windows::{
     core::{HSTRING, PCWSTR, Result},
 };
 
-use super::{indicator::bitmap, window::WM_TRAY};
+use super::{surface::bitmap, window::WM_TRAY};
 
 pub enum Item<T> {
     Action { label: String, checked: bool, enabled: bool, value: T },
