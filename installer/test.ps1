@@ -19,7 +19,8 @@ function Start-App {
         Start-Sleep 1
     }
     Start-Sleep 2
-    if (Test-Path $log) { Get-Content $log }
+    # Out-Host, or the lines would become part of what this function returns.
+    if (Test-Path $log) { Get-Content $log | Out-Host }
     if ($app.HasExited) { throw "The app stopped by itself with code $($app.ExitCode)" }
     if (-not (Test-Path $log) -or -not (Select-String -Quiet "model loaded" $log)) { throw "The model did not load" }
     if (Select-String -Quiet "keyboard hook failed" $log) { throw "The keyboard hook failed" }
