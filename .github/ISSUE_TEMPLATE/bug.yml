@@ -1,0 +1,33 @@
+name: Something doesn't work
+description: Report a problem with HoldTheAlt
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you typing in?
+      placeholder: Word, Chrome, WhatsApp...
+  - type: input
+    id: version
+    attributes:
+      label: HoldTheAlt and Windows versions
+      placeholder: 0.1.5 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: Dictation language
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The end of %LOCALAPPDATA%\\HoldTheAlt\\holdthealt.log. It has timings and errors, never your words."
+      render: text
