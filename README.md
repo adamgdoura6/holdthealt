@@ -1,0 +1,36 @@
+# Undertone
+
+Dictation for Windows that stays on your PC. Hold **Ctrl + Win**, speak, let go, and the text appears at your cursor.
+No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
+[TinyDictate](https://github.com/caliperdynamics/TinyDictate) for the Mac.
+
+**Status: early prototype.** There is no installer yet.
+
+## Use
+
+- Undertone lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
+- Press any other key while holding the shortcut to cancel.
+- If you type, click or switch windows before the text arrives, nothing is pasted. Choose **Copy last dictation**.
+- It does not work while an app running as administrator is in front: Windows hides the keyboard from it.
+
+## Privacy
+
+Audio is only held in memory and is never saved. To spell names correctly, Undertone reads the title of the window you
+are in and up to 500 characters before the cursor, except in password fields. None of it leaves your PC or is saved. The
+log (`%LOCALAPPDATA%\Undertone\undertone.log`) records timings and errors, never your words.
+
+## Build
+
+You need [Rust](https://rustup.rs) and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv run --no-project scripts/fetch_models.py
+cargo run --release -p undertone
+```
+
+`crates/core` holds everything that does not need Windows and can be tested anywhere with
+`cargo test -p undertone-core --release`. `crates/windows` talks to Windows, and `crates/app` ties them together.
+
+## Licence
+
+GPL-3.0-or-later. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
