@@ -4,7 +4,8 @@ Dictation for Windows that stays on your PC. Hold the **left Alt** key, speak, l
 No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
 [TinyDictate](https://github.com/caliperdynamics/TinyDictate) for the Mac.
 
-**Status: early prototype.** There is no installer yet.
+**Status: early prototype.** Download the installer from [Releases](../../releases). It needs no administrator rights.
+It is not signed yet, so Windows may warn you: choose **More info > Run anyway**.
 
 ## Use
 
@@ -15,6 +16,9 @@ No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush
 - Press any other key while holding the shortcut to cancel.
 - If you type, click or switch windows before the text arrives, nothing is pasted. Choose **Copy last dictation**.
 - It does not work while an app running as administrator is in front: Windows hides the keyboard from it.
+
+To update, run the newer installer. To remove it, use Settings > Apps. Your settings and vocabulary stay in
+`%APPDATA%\Undertone` until you delete them.
 
 ## Privacy
 
