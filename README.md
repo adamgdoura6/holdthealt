@@ -10,6 +10,8 @@ No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush
 
 - Undertone lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
 - Alt+Tab, AltGr and a quick tap of Alt work as usual. Listening starts once Alt is held for a moment.
+- Words appear at the cursor while you speak, a word or so behind you, and the ending is corrected when you let go. If
+  there is nowhere to type, they appear above the capsule instead. Turn this off with **Show words while speaking**.
 - Press any other key while holding the shortcut to cancel.
 - If you type, click or switch windows before the text arrives, nothing is pasted. Choose **Copy last dictation**.
 - It does not work while an app running as administrator is in front: Windows hides the keyboard from it.

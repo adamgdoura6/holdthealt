@@ -2,23 +2,30 @@
 use std::{
     fs,
     ops::ControlFlow,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::mpsc::{self, Sender},
     thread,
     time::{Duration, Instant},
 };
 
 use undertone_core::{
     capsule::{self, Capsule, Mode},
-    engine::Context,
+    live::LiveText,
     session::{Outcome, Session, State},
     settings::Settings,
     shortcut::{KeyEvent, Shortcut},
     sounds::Cue,
-    text::vocabulary,
+    text::{
+        edit::{Edit, still_there},
+        vocabulary,
+    },
 };
 use undertone_windows::{
-    input::{caret, clipboard, keyboard, keys},
-    microphone::{self, Recording},
+    input::{
+        caret::{self, Place},
+        clipboard, keyboard,
+        keys::{self, Key},
+    },
+    microphone::{self, Meter, Recording},
     system,
     ui::{
         indicator::Indicator,
@@ -29,7 +36,7 @@ use undertone_windows::{
 
 use crate::{
     files,
-    worker::{self, Job, Reply},
+    worker::{self, Done, Job, Reply},
 };
 
 const FRAME: usize = 1;
@@ -41,6 +48,8 @@ const HELD: usize = 4;
 const RESTORE_AFTER_MS: u32 = 700;
 /// After this pause, the next dictation starts afresh.
 const JOIN_WITHIN_MS: u32 = 60_000;
+/// Live corrections longer than this are left to the final text.
+const MOST_ERASED_LIVE: usize = 40;
 /// How long to wait for the shortcut's own keys to be let go before pasting.
 const KEYS_UP_WITHIN: Duration = Duration::from_secs(2);
 
@@ -51,22 +60,30 @@ enum Choice {
     Microphone(Option<String>),
     Shortcut(Shortcut),
     Sounds,
+    LiveWords,
     StartWithWindows,
     Vocabulary,
     Quit,
 }
 
 struct Listening {
-    recording: Recording,
-    context: Receiver<Context>,
+    meter: Meter,
+    /// Sending on it asks for the final text; dropping it drops the dictation.
+    done: Sender<()>,
     since: Instant,
 }
 
 struct Finished {
-    id: u64,
-    text: String,
-    before_caret: String,
+    done: Done,
     since: Instant,
+}
+
+/// Live words of this dictation.
+#[derive(Default)]
+struct Typed {
+    text: String,
+    /// The user clicked somewhere, so the caret may have moved.
+    stopped: bool,
 }
 
 struct Borrowed {
@@ -88,6 +105,7 @@ struct App {
     holding: bool,
     listening: Option<Listening>,
     finished: Option<Finished>,
+    typed: Typed,
     borrowed: Option<Borrowed>,
 }
 
@@ -115,6 +133,7 @@ pub fn run() -> Result<(), String> {
         holding: false,
         listening: None,
         finished: None,
+        typed: Typed::default(),
         borrowed: None,
     };
     let mut failure = None;
@@ -138,10 +157,11 @@ pub fn run() -> Result<(), String> {
 impl App {
     fn event(&mut self, event: Event) -> ControlFlow<()> {
         match event {
-            Event::Key(KeyEvent::Press) => self.press(),
-            Event::Key(KeyEvent::Release) => self.release(),
-            Event::Key(KeyEvent::Cancel) => self.cancel(),
-            Event::Key(KeyEvent::Input) | Event::Click => self.session.input(),
+            Event::Key(KeyEvent::Press, _) => self.press(),
+            Event::Key(KeyEvent::Release, _) => self.release(),
+            Event::Key(KeyEvent::Cancel, replay) => self.cancel(replay),
+            Event::Key(KeyEvent::Input, _) => self.session.input(),
+            Event::Click => self.click(),
             Event::Timer(FRAME) => self.frame(),
             Event::Timer(HELD) => {
                 if self.stop_holding() {
@@ -174,15 +194,20 @@ impl App {
                     self.tray.notify(&format!("Ready. Hold {shortcut}, speak, then let go."));
                 }
             }
-            Reply::Done { id, text, before_caret } => {
-                let text = text.unwrap_or_else(|e| {
+            Reply::Live { id, text, place, before_caret }
+                if id == self.session.id() && self.session.state() != State::Idle =>
+            {
+                self.live(&text, place, &before_caret)
+            }
+            Reply::Done(done) => {
+                if let Err(e) = &done.text {
                     files::log(&format!("dictation failed: {e}"));
                     self.cue(Cue::Error);
-                    String::new()
-                });
-                self.finished = Some(Finished { id, text, before_caret, since: Instant::now() });
+                }
+                self.finished = Some(Finished { done, since: Instant::now() });
                 self.deliver();
             }
+            Reply::Live { .. } => {}
             Reply::Broken(_) => {}
         }
     }
@@ -203,17 +228,31 @@ impl App {
     }
 
     fn listen(&mut self) {
-        keys::keep_menus_closed();
+        keyboard::take_keys();
         if self.languages.is_empty() {
             return self.tray.notify("Still starting. Try again in a moment.");
         }
         if !self.session.press(system::foreground_window()) {
             return;
         }
-        let (send, context) = mpsc::channel();
+        self.typed = Typed::default();
+        let (send, field) = mpsc::channel();
         thread::spawn(move || send.send(caret::read()));
         let recording = Recording::start(self.settings.microphone.clone());
-        self.listening = Some(Listening { recording, context, since: Instant::now() });
+        let (done, wait) = mpsc::channel();
+        self.listening = Some(Listening { meter: recording.meter(), done, since: Instant::now() });
+        let vocabulary = fs::read_to_string(files::vocabulary()).unwrap_or_default();
+        let _ = self.jobs.send(Job {
+            id: self.session.id(),
+            recording,
+            field,
+            language: self.settings.language.clone(),
+            vocabulary: vocabulary::hints(&vocabulary),
+            live: self.settings.live_words,
+            done: wait,
+        });
+        self.window.stop_timer(END_JOINING);
+        self.window.watch_mouse(true);
         self.cue(Cue::Start);
         if let Err(e) = self.indicator.place() {
             files::log(&format!("indicator: {e}"));
@@ -227,47 +266,96 @@ impl App {
             return self.session.input();
         }
         let Some(listening) = self.listening.take() else { return };
-        let Some(id) = self.session.release(listening.since.elapsed().as_secs_f32()) else {
-            listening.recording.discard();
-            return self.show(Mode::Hidden);
-        };
+        if self.session.release(listening.since.elapsed().as_secs_f32()).is_none() {
+            return self.end();
+        }
+        let _ = listening.done.send(());
         self.cue(Cue::Stop);
         self.show(Mode::Transcribing);
-        self.window.stop_timer(END_JOINING);
-        self.window.watch_mouse(true);
-        let vocabulary = fs::read_to_string(files::vocabulary()).unwrap_or_default();
-        let _ = self.jobs.send(Job {
-            id,
-            recording: listening.recording,
-            context: listening.context,
-            language: self.settings.language.clone(),
-            vocabulary: vocabulary::hints(&vocabulary),
-        });
     }
 
-    fn cancel(&mut self) {
+    fn cancel(&mut self, replay: Option<Key>) {
         self.stop_holding();
+        if self.listening.take().is_some() {
+            if self.session.undisturbed(system::foreground_window()) && !self.typed.stopped {
+                let typed = std::mem::take(&mut self.typed.text);
+                keys::type_edit(&Edit::between(&typed, ""));
+            }
+            self.end();
+        }
         self.session.cancel();
-        if let Some(listening) = self.listening.take() {
-            listening.recording.discard();
-            self.show(Mode::Hidden);
+        if let Some(key) = replay {
+            keyboard::give_keys_back(key);
         }
     }
 
-    /// Pastes the finished text once the shortcut's keys are up. Called again on every frame until then.
+    fn click(&mut self) {
+        // Clicking into a field while speaking is fine, as long as nothing was typed elsewhere yet.
+        if self.session.state() == State::Recording && self.typed.text.is_empty() {
+            self.typed.stopped = true;
+        } else {
+            self.session.input();
+        }
+    }
+
+    /// Closes the capsule and its words, and keeps joining possible for a while.
+    fn end(&mut self) {
+        self.say("");
+        self.show(Mode::Hidden);
+        self.window.start_timer(END_JOINING, JOIN_WITHIN_MS);
+    }
+
+    fn say(&mut self, text: &str) {
+        if let Err(e) = self.indicator.say(text) {
+            files::log(&format!("words: {e}"));
+        }
+    }
+
+    /// Types the words that have settled, or shows them all above the capsule if they cannot go at the caret.
+    fn live(&mut self, text: &LiveText, place: Place, before_caret: &str) {
+        let undisturbed = self.session.undisturbed(system::foreground_window());
+        if place != Place::Writable || self.typed.stopped || !undisturbed {
+            return self.say(&text.all);
+        }
+        if text.steady.is_empty() {
+            return;
+        }
+        let wanted = self.session.fit(&text.steady, before_caret);
+        let edit = Edit::between(&self.typed.text, &wanted);
+        // A bigger change waits for the final text, which is checked before anything is deleted.
+        if edit.erase <= MOST_ERASED_LIVE && !keys::modifier_held() && keys::type_edit(&edit) {
+            self.typed.text = wanted;
+        }
+    }
+
+    /// Puts the final text in place once the shortcut's keys are up. Called again on every frame until then.
     fn deliver(&mut self) {
         let Some(finished) = &self.finished else { return };
         let held = keys::modifier_held();
         if held && finished.since.elapsed() < KEYS_UP_WITHIN {
             return;
         }
-        let Some(done) = self.finished.take() else { return };
-        self.show(Mode::Hidden);
-        self.window.start_timer(END_JOINING, JOIN_WITHIN_MS);
-        match self.session.transcript(done.id, &done.text, system::foreground_window(), &done.before_caret) {
-            Outcome::Paste(text) => self.paste(&text, held),
-            Outcome::Keep => self.tray.notify("You moved on, so nothing was pasted. Use Copy last dictation."),
+        let Some(Finished { done, .. }) = self.finished.take() else { return };
+        self.end();
+        let typed = std::mem::take(&mut self.typed);
+        let before_caret = if typed.stopped { "" } else { &done.before_caret };
+        let text = done.text.unwrap_or_default();
+        match self.session.transcript(done.id, &text, system::foreground_window(), before_caret) {
+            Outcome::Paste(text) if typed.text.is_empty() => self.paste(&text, held),
+            Outcome::Paste(text) => self.finish_typing(&typed.text, &text, &done.before_caret_now, held),
+            Outcome::Keep => self.tray.notify("You moved on before the final text. Use Copy last dictation."),
             Outcome::Nothing => {}
+        }
+    }
+
+    /// Corrects the live words where the final text differs.
+    fn finish_typing(&mut self, typed: &str, text: &str, before_caret: &str, held: bool) {
+        let edit = Edit::between(typed, text);
+        // Some apps never tell what is before the caret. Then trust that the typed words are still there.
+        let safe = before_caret.is_empty() || still_there(before_caret, typed, edit.erase);
+        if held || !safe || !keys::type_edit(&edit) {
+            self.session.input(); // what is in the field is not what the next dictation would join
+            self.tray.notify("The last words could not be corrected. Use Copy last dictation for the final text.");
         }
     }
 
@@ -308,10 +396,10 @@ impl App {
     }
 
     fn frame(&mut self) {
-        if self.listening.as_ref().is_some_and(|l| l.recording.failed()) {
+        if self.listening.as_ref().is_some_and(|l| l.meter.failed()) {
             self.microphone_failed();
         }
-        let level = self.listening.as_ref().map_or(0.0, |l| capsule::level(l.recording.loudness()));
+        let level = self.listening.as_ref().map_or(0.0, |l| capsule::level(l.meter.loudness()));
         let elapsed = self.frame_at.elapsed().as_secs_f32().min(0.1);
         self.frame_at = Instant::now();
         self.capsule.advance(elapsed, level);
@@ -323,14 +411,10 @@ impl App {
     }
 
     fn microphone_failed(&mut self) {
-        let Some(listening) = self.listening.take() else { return };
+        self.listening = None;
         self.session.cancel();
-        self.show(Mode::Hidden);
+        self.end();
         self.cue(Cue::Error);
-        // Already stopped, so this does not wait.
-        if let Err(e) = listening.recording.finish() {
-            files::log(&format!("microphone: {e}"));
-        }
         self.tray.notify("The microphone is not available. Check Settings > Privacy & security > Microphone.");
     }
 
@@ -373,6 +457,7 @@ impl App {
             Item::Submenu { label: "Hold to talk".into(), items: shortcuts.into() },
             Item::action("Vocabulary…", Choice::Vocabulary),
             Item::Separator,
+            Item::choice("Show words while speaking", s.live_words, Choice::LiveWords),
             Item::choice("Sounds", s.sounds, Choice::Sounds),
             Item::choice("Start with Windows", system::starts_with_windows(), Choice::StartWithWindows),
             Item::Separator,
@@ -404,6 +489,7 @@ impl App {
             }
             Choice::Language(code) => self.settings.language = code,
             Choice::Microphone(id) => self.settings.microphone = id,
+            Choice::LiveWords => self.settings.live_words = !self.settings.live_words,
             Choice::Sounds => self.settings.sounds = !self.settings.sounds,
             Choice::Shortcut(shortcut) => {
                 self.settings.shortcut = shortcut;
