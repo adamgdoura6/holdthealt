@@ -1,12 +1,12 @@
 //! The settings window: ordinary Windows controls, one per row. It only shows a [`Form`] and reports what was changed.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::*,
-        System::LibraryLoader::GetModuleHandleW,
-        UI::{HiDpi::*, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
+        System::{LibraryLoader::GetModuleHandleW, SystemInformation::GetTickCount64},
+        UI::{Controls::CB_SETMINVISIBLE, HiDpi::*, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
     },
     core::{HSTRING, PCWSTR, Result, w},
 };
@@ -84,7 +84,12 @@ const CONTROLS: [Control; 13] = [
     (BUTTON, w!("Close"), CLOSE, PUSH, [356, 358, 100, 32]),
 ];
 
+/// Letters typed within this time of each other are one word.
+const TYPING_MS: u64 = 1200;
+
 thread_local! {
+    /// What was typed into a list, and when.
+    static TYPED: RefCell<(String, u64)> = const { RefCell::new((String::new(), 0)) };
     static OPEN: Cell<HWND> = const { Cell::new(HWND(std::ptr::null_mut())) };
     static FONT: Cell<HFONT> = const { Cell::new(HFONT(std::ptr::null_mut())) };
 }
@@ -92,7 +97,36 @@ thread_local! {
 /// Lets Tab, Esc and the underlined letters work. True if `message` was one of those.
 pub(super) fn handled(message: &MSG) -> bool {
     let window = OPEN.get();
-    !window.is_invalid() && unsafe { IsDialogMessageW(window, message) }.as_bool()
+    !window.is_invalid() && (typed(message) || unsafe { IsDialogMessageW(window, message) }.as_bool())
+}
+
+/// Finds the choice that starts with what was typed. By itself, a Windows list only looks at one letter.
+fn typed(message: &MSG) -> bool {
+    let id = unsafe { GetDlgCtrlID(message.hwnd) };
+    let Some(letter) = char::from_u32(message.wParam.0 as u32).filter(|c| !c.is_control()) else { return false };
+    if message.message != WM_CHAR || ![LANGUAGE, MICROPHONE, SHORTCUT].contains(&id) {
+        return false;
+    }
+    let word = TYPED.with_borrow_mut(|(word, at)| {
+        let now = unsafe { GetTickCount64() };
+        if now - *at > TYPING_MS {
+            word.clear();
+        }
+        *at = now;
+        word.push(letter);
+        HSTRING::from(word.as_str())
+    });
+    let found = send(id, CB_FINDSTRING, usize::MAX, word.as_ptr() as isize);
+    if found >= 0 && found != send(id, CB_GETCURSEL, 0, 0) {
+        send(id, CB_SETCURSEL, found as usize, 0);
+        // In an open list, Enter or a click decides.
+        if send(id, CB_GETDROPPEDSTATE, 0, 0) == 0
+            && let Some(change) = changed(id, CBN_SELENDOK)
+        {
+            queue(Event::Changed(change));
+        }
+    }
+    true
 }
 
 pub fn is_open() -> bool {
@@ -229,6 +263,10 @@ unsafe fn arrange(window: HWND, dpi: u32) {
             let [x, y, width, height] = [x, y, width, height].map(|v| scaled(v, dpi));
             let _ = MoveWindow(control, x, y, width, height, true);
             child = GetWindow(control, GW_HWNDNEXT);
+        }
+        for id in [LANGUAGE, MICROPHONE, SHORTCUT] {
+            send(id, CB_SETMINVISIBLE, 14, 0);
+            send(id, CB_SETDROPPEDWIDTH, scaled(350, dpi) as usize, 0);
         }
         let _ = DeleteObject(FONT.replace(font).into());
     }
