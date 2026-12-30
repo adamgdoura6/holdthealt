@@ -3,6 +3,8 @@
 - **tinyasr** and its speech models, https://github.com/dkaraush/tinyasr, Apache License 2.0 (`licenses/tinyasr-LICENSE.txt`,
   or `vendor/tinyasr/LICENSE` in the source). The models were trained primarily on YODAS v3 by ESPnet, CC BY 3.0,
   https://huggingface.co/datasets/espnet/yodas3.
+- **Rust libraries** in the Windows app: `licenses/rust-libraries.txt` beside the program, made from the source by
+  `scripts/collect_licenses.py`.
 - **TinyDictate**, https://github.com/caliperdynamics/TinyDictate, GPL-3.0-or-later. The rules for spacing and joining
   dictations are ported from it, and HoldTheAlt's behaviour follows it.
 - **Silero VAD**, https://github.com/snakers4/silero-vad, MIT License:

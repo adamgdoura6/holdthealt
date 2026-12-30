@@ -39,6 +39,8 @@ jobs:
           Copy-Item models/en-ru-uk.tzf, models/silero_vad.onnx dist/HoldTheAlt/models
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md dist/HoldTheAlt
           Copy-Item vendor/tinyasr/LICENSE dist/HoldTheAlt/licenses/tinyasr-LICENSE.txt
+          uv run --no-project scripts/collect_licenses.py dist/HoldTheAlt/licenses/rust-libraries.txt
+          if ($LASTEXITCODE) { throw "The licences were not collected" }
       - name: Make the installer
         shell: pwsh
         run: |
