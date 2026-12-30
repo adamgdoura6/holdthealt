@@ -55,6 +55,9 @@ impl Engine {
         for words in pass {
             append(&mut text, &words);
         }
+        if text.trim_end_matches('.').ends_with(thai_or_lao) {
+            text.truncate(text.trim_end_matches('.').len());
+        }
         Ok(text)
     }
 }
@@ -78,7 +81,17 @@ pub(crate) fn append(to: &mut String, words: &[Word]) {
             to.push(' ');
         }
         to.push_str(&text);
+        // tinyasr closes every sentence with a Latin full stop, even after another script's own.
+        let end = to.trim_end_matches('.').len();
+        if to[..end].ends_with(['。', '？', '！', '؟', '۔', '։', '।', '॥', '။', '៕']) {
+            to.truncate(end);
+        }
     }
+}
+
+/// These scripts end sentences with a space, not a full stop.
+fn thai_or_lao(c: char) -> bool {
+    matches!(c, '\u{E00}'..='\u{EFF}')
 }
 
 #[cfg(test)]
@@ -95,5 +108,18 @@ mod tests {
         let mut text = String::new();
         append(&mut text, &words);
         assert_eq!(text, "Hello there.");
+    }
+
+    #[test]
+    fn one_full_stop_is_enough() {
+        for (words, want) in [
+            (vec![word("です。", false), word(".", true), word("はい。.", true)], "です。はい。"),
+            (vec![word("है।", false), word("...", true)], "है।"),
+            (vec![word("Wait", false), word("...", true)], "Wait..."),
+        ] {
+            let mut text = String::new();
+            append(&mut text, &words);
+            assert_eq!(text, want);
+        }
     }
 }
