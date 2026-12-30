@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            models
+            target
+            ~/.cargo/registry
+          key: windows-${{ hashFiles('Cargo.lock', 'scripts/fetch_models.py') }}
+      - run: uv run --no-project scripts/fetch_models.py
+      - run: cargo clippy --release --workspace --all-targets --no-deps --locked -- -D warnings
+      # --nocapture prints how long recognition took on this machine.
+      - run: cargo test --release --workspace --locked -- --nocapture
+      - run: cargo build --release --locked -p undertone
+      - name: Collect the app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/Undertone/models, dist/Undertone/licenses
+          Copy-Item target/release/undertone.exe dist/Undertone/Undertone.exe
+          Copy-Item models/en-ru-uk.tzf, models/silero_vad.onnx dist/Undertone/models
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md dist/Undertone
+          Copy-Item vendor/tinyasr/LICENSE dist/Undertone/licenses/tinyasr-LICENSE.txt
+      - name: Start the app once
+        shell: pwsh
+        run: |
+          $log = "$env:LOCALAPPDATA/Undertone/undertone.log"
+          $app = Start-Process dist/Undertone/Undertone.exe -PassThru
+          for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep 1
+            if ($app.HasExited) { break }
+            if ((Test-Path $log) -and (Select-String -Quiet "model loaded" $log)) { break }
+          }
+          Start-Sleep 2
+          if (Test-Path $log) { Get-Content $log }
+          if ($app.HasExited) { throw "The app stopped by itself with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+          if (-not (Test-Path $log) -or -not (Select-String -Quiet "model loaded" $log)) { throw "The model did not load" }
+          if (Select-String -Quiet "keyboard hook failed" $log) { throw "The keyboard hook failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Undertone-windows-x64
+          path: dist
+          if-no-files-found: error
