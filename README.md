@@ -12,8 +12,9 @@ It is not signed yet, so Windows may warn you: choose **More info > Run anyway**
 
 ## Use
 
-- HoldTheAlt lives beside the clock. Click its icon for the language, microphone, shortcut and your own vocabulary.
-- All of tinyasr's 75 languages, and their variants, are in the **Language** menu. English, Russian and Ukrainian are
+- Open HoldTheAlt from the Start menu, click its icon beside the clock, or press **Ctrl+Alt+H** for the settings:
+  language, microphone, shortcut and your own word list. Right-click the icon for a quick menu.
+- All of tinyasr's 75 languages, and their variants, are in the **Language** list. English, Russian and Ukrainian are
   included. The others show a size: choosing one downloads it once, and then it works offline.
 - Alt+Tab, AltGr and a quick tap of Alt work as usual. Listening starts once Alt is held for a moment.
 - Words appear at the cursor while you speak, a word or so behind you, and the ending is corrected when you let go. If

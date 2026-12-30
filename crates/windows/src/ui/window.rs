@@ -6,16 +6,23 @@ use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         System::LibraryLoader::GetModuleHandleW,
-        UI::{Input::*, WindowsAndMessaging::*},
+        UI::{
+            Input::{KeyboardAndMouse::*, *},
+            WindowsAndMessaging::*,
+        },
     },
-    core::{Result, w},
+    core::{PCWSTR, Result, w},
 };
 
+use super::settings::{self, Change};
 use crate::input::{keyboard, keys::Key};
 
 pub(crate) const WM_KEY: u32 = WM_APP + 1;
 pub(crate) const WM_TRAY: u32 = WM_APP + 2;
 const WM_WAKE: u32 = WM_APP + 3;
+/// From a second copy of the app, which then ends.
+const WM_OPEN: u32 = WM_APP + 4;
+pub(crate) const CLASS: PCWSTR = w!("HoldTheAlt");
 
 #[derive(Debug)]
 pub enum Event {
@@ -23,8 +30,12 @@ pub enum Event {
     Key(KeyEvent, Option<Key>),
     /// A mouse button, only while [`Window::watch_mouse`] is on.
     Click,
-    /// The tray icon was clicked.
+    /// The tray icon was right-clicked.
     Tray,
+    /// A click on the tray icon, Ctrl+Alt+H, or the app was started again.
+    OpenSettings,
+    /// In the settings window.
+    Changed(Change),
     /// Explorer restarted and forgot the tray icon.
     TaskbarRestarted,
     Timer(usize),
@@ -62,7 +73,7 @@ impl Window {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: GetModuleHandleW(None)?.into(),
-                lpszClassName: w!("HoldTheAlt"),
+                lpszClassName: CLASS,
                 ..Default::default()
             };
             RegisterClassW(&class);
@@ -82,6 +93,11 @@ impl Window {
             )
             .map(Window)
         }
+    }
+
+    /// Ctrl+Alt+H opens the settings from anywhere.
+    pub fn watch_settings_shortcut(self) -> Result<()> {
+        unsafe { RegisterHotKey(Some(self.0), 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, b'H' as u32) }
     }
 
     pub fn waker(self) -> Waker {
@@ -110,9 +126,11 @@ impl Window {
     pub fn run(self, mut handle: impl FnMut(Event) -> ControlFlow<()>) {
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
-            unsafe {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
+            if !settings::handled(&message) {
+                unsafe {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
             }
             while let Some(event) = QUEUE.with_borrow_mut(VecDeque::pop_front) {
                 if handle(event).is_break() {
@@ -126,7 +144,12 @@ impl Window {
 unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let event = match message {
         WM_KEY => keyboard::decode(wparam.0).map(|e| Event::Key(e, Key::unpack(lparam.0))),
-        WM_TRAY => matches!(lparam.0 as u32 & 0xFFFF, WM_LBUTTONUP | WM_RBUTTONUP).then_some(Event::Tray),
+        WM_TRAY => match lparam.0 as u32 & 0xFFFF {
+            WM_LBUTTONUP => Some(Event::OpenSettings),
+            WM_RBUTTONUP => Some(Event::Tray),
+            _ => None,
+        },
+        WM_OPEN | WM_HOTKEY => Some(Event::OpenSettings),
         WM_WAKE => Some(Event::Wake),
         WM_CLOSE => Some(Event::Quit),
         WM_ENDSESSION if wparam.0 != 0 => Some(Event::Quit),
@@ -136,9 +159,25 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, 
         _ => None,
     };
     if let Some(event) = event {
-        QUEUE.with_borrow_mut(|q| q.push_back(event));
+        queue(event);
     }
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
+}
+
+pub(super) fn queue(event: Event) {
+    QUEUE.with_borrow_mut(|q| q.push_back(event));
+}
+
+/// Asks the copy that is already running to open its settings.
+pub(crate) fn open_in_running_copy() {
+    unsafe {
+        let Ok(window) = FindWindowW(CLASS, None) else { return };
+        let mut process = 0;
+        GetWindowThreadProcessId(window, Some(&mut process));
+        // Only the app the user just started may hand over the front.
+        let _ = AllowSetForegroundWindow(process);
+        let _ = PostMessageW(Some(window), WM_OPEN, WPARAM(0), LPARAM(0));
+    }
 }
 
 fn clicked(input: HRAWINPUT) -> bool {

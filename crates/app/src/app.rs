@@ -30,6 +30,7 @@ use holdthealt_windows::{
     system,
     ui::{
         indicator::Indicator,
+        settings::{self as settings_window, Change, Form, List},
         tray::{Item, Tray},
         window::{Event, Window},
     },
@@ -45,6 +46,8 @@ const FRAME: usize = 1;
 const RESTORE_CLIPBOARD: usize = 2;
 const END_JOINING: usize = 3;
 const HELD: usize = 4;
+const CHOOSE_LANGUAGE: usize = 5;
+const PROGRESS: usize = 6;
 
 /// Long enough for a slow app to read the clipboard after Ctrl+V.
 const RESTORE_AFTER_MS: u32 = 700;
@@ -52,11 +55,14 @@ const RESTORE_AFTER_MS: u32 = 700;
 const JOIN_WITHIN_MS: u32 = 60_000;
 /// Live corrections longer than this are left to the final text.
 const MOST_ERASED_LIVE: usize = 40;
+/// Arrow keys pass through many languages on the way to one, and each could start a download.
+const CHOOSE_LANGUAGE_AFTER_MS: u32 = 700;
 /// How long to wait for the shortcut's own keys to be let go before pasting.
 const KEYS_UP_WITHIN: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 enum Choice {
+    Settings,
     CopyLast,
     Language(Language),
     Microphone(Option<String>),
@@ -110,9 +116,14 @@ struct App {
     finished: Option<Finished>,
     typed: Typed,
     borrowed: Option<Borrowed>,
+    /// Picked in the settings window a moment ago.
+    picked: Option<Language>,
+    /// The microphones as listed in the settings window; `None` is the Windows default.
+    microphones: Vec<Option<String>>,
 }
 
-pub fn run() -> Result<(), String> {
+/// Opens the settings too, unless started in the background.
+pub fn run(background: bool) -> Result<(), String> {
     let text = |e: holdthealt_windows::Error| e.to_string();
     let window = Window::new().map_err(text)?;
     let tray = Tray::new(window.0).map_err(text)?;
@@ -140,10 +151,21 @@ pub fn run() -> Result<(), String> {
         finished: None,
         typed: Typed::default(),
         borrowed: None,
+        picked: None,
+        microphones: Vec::new(),
     };
+    if let Err(e) = window.watch_settings_shortcut() {
+        files::log(&format!("Ctrl+Alt+H is taken: {e}"));
+    }
+    if let Err(e) = system::renew_start_with_windows() {
+        files::log(&format!("start with Windows: {e}"));
+    }
     let chosen = [&chosen, languages::DEFAULT].into_iter().find_map(languages::find);
     if let Some(language) = chosen {
         app.choose_language(language);
+    }
+    if !background {
+        app.open_settings();
     }
     let mut failure = None;
     window.run(|event| {
@@ -185,6 +207,22 @@ impl App {
             }
             Event::TaskbarRestarted => self.tray.show(),
             Event::Tray => return self.menu(),
+            Event::OpenSettings => self.open_settings(),
+            Event::Changed(change) => self.changed(change),
+            Event::Timer(CHOOSE_LANGUAGE) => {
+                self.window.stop_timer(CHOOSE_LANGUAGE);
+                if let Some(language) = self.picked.take() {
+                    self.choose_language(language);
+                    self.save_settings();
+                    self.refresh_settings();
+                }
+            }
+            Event::Timer(PROGRESS) => {
+                settings_window::set_status(&self.status());
+                if self.downloads.progress().is_none() || !settings_window::is_open() {
+                    self.window.stop_timer(PROGRESS);
+                }
+            }
             Event::Quit => return ControlFlow::Break(()),
             Event::Timer(_) | Event::Wake => {}
         }
@@ -192,6 +230,14 @@ impl App {
     }
 
     fn reply(&mut self, reply: Reply) {
+        let settled = matches!(reply, Reply::Ready | Reply::Unusable(_) | Reply::Downloaded { .. });
+        self.take(reply);
+        if settled {
+            self.refresh_settings();
+        }
+    }
+
+    fn take(&mut self, reply: Reply) {
         match reply {
             Reply::Ready => {
                 self.ready = true;
@@ -481,6 +527,83 @@ impl App {
         }
     }
 
+    fn open_settings(&mut self) {
+        let form = self.form();
+        if let Err(e) = settings_window::open(&form) {
+            files::log(&format!("settings window: {e}"));
+        }
+        self.window.start_timer(PROGRESS, 500);
+    }
+
+    /// Something shown in the settings window may have changed.
+    fn refresh_settings(&mut self) {
+        // While the user is picking a language, the list must not jump back.
+        if settings_window::is_open() && self.picked.is_none() {
+            let form = self.form();
+            settings_window::show(&form);
+            self.window.start_timer(PROGRESS, 500);
+        }
+    }
+
+    fn form(&mut self) -> Form {
+        let all = languages::all();
+        let s = &self.settings;
+        let language = self.downloads.wanted().map_or(s.language.as_str(), |l| l.code);
+        let label = |l: &Language| {
+            let here = files::model(&l.pack.file()).exists();
+            if here { l.name.into() } else { format!("{}, {} to download", l.name, megabytes(*l)) }
+        };
+        let devices = microphone::devices().unwrap_or_default();
+        self.microphones = [None].into_iter().chain(devices.iter().map(|d| Some(d.id.clone()))).collect();
+        Form {
+            status: self.status(),
+            language: List {
+                labels: all.iter().map(label).collect(),
+                chosen: all.iter().position(|l| l.code == language),
+            },
+            microphone: List {
+                labels: ["Windows default".into()].into_iter().chain(devices.into_iter().map(|d| d.name)).collect(),
+                chosen: self.microphones.iter().position(|id| *id == s.microphone),
+            },
+            shortcut: List {
+                labels: Shortcut::ALL.iter().map(|k| k.label().into()).collect(),
+                chosen: Shortcut::ALL.iter().position(|&k| k == s.shortcut),
+            },
+            live_words: s.live_words,
+            sounds: s.sounds,
+            start_with_windows: system::starts_with_windows(),
+        }
+    }
+
+    fn status(&self) -> String {
+        if let Some((name, percent)) = self.downloads.progress() {
+            return format!("Downloading {name}, {percent}%");
+        }
+        if !self.ready {
+            return "Starting".into();
+        }
+        format!("Hold {}, speak, then let go.", self.settings.shortcut.label())
+    }
+
+    fn changed(&mut self, change: Change) {
+        let choice = match change {
+            Change::Language(i) => {
+                self.picked = languages::all().get(i).copied();
+                return self.window.start_timer(CHOOSE_LANGUAGE, CHOOSE_LANGUAGE_AFTER_MS);
+            }
+            Change::Microphone(i) => self.microphones.get(i).cloned().map(Choice::Microphone),
+            Change::Shortcut(i) => Shortcut::ALL.get(i).copied().map(Choice::Shortcut),
+            Change::LiveWords(on) => (on != self.settings.live_words).then_some(Choice::LiveWords),
+            Change::Sounds(on) => (on != self.settings.sounds).then_some(Choice::Sounds),
+            Change::StartWithWindows(on) => (on != system::starts_with_windows()).then_some(Choice::StartWithWindows),
+            Change::Vocabulary => Some(Choice::Vocabulary),
+        };
+        if let Some(choice) = choice {
+            let _ = self.choose(choice); // only Quit ends the app
+            settings_window::set_status(&self.status());
+        }
+    }
+
     fn menu(&mut self) -> ControlFlow<()> {
         let s = &self.settings;
         let all = languages::all();
@@ -503,6 +626,7 @@ impl App {
         );
         let shortcuts = Shortcut::ALL.map(|k| Item::choice(k.label(), k == s.shortcut, Choice::Shortcut(k)));
         let items = [
+            Item::action("Settings…\tCtrl+Alt+H", Choice::Settings),
             Item::Action {
                 label: "Copy last dictation".into(),
                 checked: false,
@@ -522,7 +646,11 @@ impl App {
             Item::action("Quit", Choice::Quit),
         ];
         match self.tray.menu(&items) {
-            Ok(Some(choice)) => return self.choose(choice),
+            Ok(Some(choice)) => {
+                let flow = self.choose(choice);
+                self.refresh_settings();
+                return flow;
+            }
             Ok(None) => {}
             Err(e) => files::log(&format!("menu: {e}")),
         }
@@ -532,6 +660,7 @@ impl App {
     fn choose(&mut self, choice: Choice) -> ControlFlow<()> {
         match choice {
             Choice::Quit => return ControlFlow::Break(()),
+            Choice::Settings => self.open_settings(),
             Choice::CopyLast => {
                 if let Some(text) = self.session.last_transcript()
                     && let Err(e) = clipboard::set_text(self.window.0, text)

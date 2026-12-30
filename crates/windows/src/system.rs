@@ -16,17 +16,26 @@ use windows::{
     core::{HSTRING, PCWSTR, Result, w},
 };
 
+use crate::ui::window::open_in_running_copy;
+
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const NAME: PCWSTR = w!("HoldTheAlt");
 
-/// Call once, first. False if HoldTheAlt is already running.
+/// Makes Windows start the app without opening its settings.
+pub const BACKGROUND: &str = "--background";
+
+/// Call once, first. False if HoldTheAlt is already running, which then opens its settings.
 pub fn start() -> bool {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         // Held until the app ends.
         let mutex = CreateMutexW(None, false, w!(r"Local\HoldTheAlt"));
-        mutex.is_ok() && GetLastError() != ERROR_ALREADY_EXISTS
+        let first = mutex.is_ok() && GetLastError() != ERROR_ALREADY_EXISTS;
+        if !first {
+            open_in_running_copy();
+        }
+        first
     }
 }
 
@@ -68,9 +77,25 @@ pub fn set_starts_with_windows(on: bool) -> Result<()> {
         if !on {
             return RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME).ok();
         }
-        let program = std::env::current_exe().unwrap_or_default();
-        let value: Vec<u16> = format!("\"{}\"", program.display()).encode_utf16().chain([0]).collect();
+        let value: Vec<u16> = format!("{} {BACKGROUND}", quoted_program()).encode_utf16().chain([0]).collect();
         let bytes = value.len() as u32 * 2;
         RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, Some(value.as_ptr() as _), bytes).ok()
     }
+}
+
+/// Versions before 0.1.7 left out `--background`, so the settings would open each time Windows starts.
+pub fn renew_start_with_windows() -> Result<()> {
+    let mut value = [0u16; 1024];
+    let mut bytes = size_of_val(&value) as u32;
+    let (to, size) = (Some(value.as_mut_ptr() as _), Some(&mut bytes as *mut u32));
+    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, to, size) };
+    let length = value.iter().position(|&c| c == 0).unwrap_or(value.len());
+    if read.is_ok() && String::from_utf16_lossy(&value[..length]) == quoted_program() {
+        set_starts_with_windows(true)?;
+    }
+    Ok(())
+}
+
+fn quoted_program() -> String {
+    format!("\"{}\"", std::env::current_exe().unwrap_or_default().display())
 }

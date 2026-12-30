@@ -62,6 +62,10 @@ impl Downloads {
         self.wanted.take_if(|l| l.pack.name == pack)
     }
 
+    pub fn wanted(&self) -> Option<Language> {
+        self.wanted
+    }
+
     /// The awaited language and how much of it has arrived, in percent.
     pub fn progress(&self) -> Option<(&'static str, usize)> {
         let language = self.wanted?;

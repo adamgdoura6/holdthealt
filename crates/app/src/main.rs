@@ -16,7 +16,8 @@ fn main() {
     if !system::start() {
         return;
     }
-    if let Err(e) = app::run() {
+    let background = std::env::args().any(|a| a == system::BACKGROUND);
+    if let Err(e) = app::run(background) {
         files::log(&format!("stopped: {e}"));
         system::error(&format!("HoldTheAlt could not start.\n\n{e}"));
     }

@@ -47,7 +47,7 @@ Name: "{autoprograms}\HoldTheAlt"; Filename: "{app}\HoldTheAlt.exe"
 [Registry]
 ; The same entry the tray menu switches on and off.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "HoldTheAlt"; \
-  ValueData: """{app}\HoldTheAlt.exe"""; Tasks: startup
+  ValueData: """{app}\HoldTheAlt.exe"" --background"; Tasks: startup
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "HoldTheAlt"; \
   Flags: uninsdeletevalue
 
