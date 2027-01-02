@@ -71,8 +71,8 @@ $settings = "$env:APPDATA/HoldTheAlt/settings.json"
 Press "{DOWN}"
 Press "russ"
 Press "{ENTER}"
-# Past the microphone and the live words.
-Press "{TAB}{TAB}{TAB} "
+# Past the two language buttons, the microphone and the live words.
+Press "{TAB}{TAB}{TAB}{TAB}{TAB} "
 Save-Screen changed
 Get-Content $settings | Out-Host
 $saved = Get-Content $settings | ConvertFrom-Json
