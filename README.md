@@ -1,5 +1,7 @@
 # HoldTheAlt
 
+![HoldTheAlt: hold the Alt key and speak. TinyASR on Windows, 75 languages](docs/holdthealt.png)
+
 Dictation for Windows that stays on your PC. Hold the **left Alt** key, speak, let go, and the text appears at your cursor.
 No account and no cloud. Recognition is by [tinyasr](https://github.com/dkaraush/tinyasr), and the idea comes from
 [TinyDictate](https://github.com/caliperdynamics/TinyDictate) for the Mac.
