@@ -1,4 +1,4 @@
-//! Watches for the hold-to-talk shortcut. `RegisterHotKey` cannot report a release, so this is a low-level hook.
+//! Watches for the shortcut being held or tapped twice. `RegisterHotKey` cannot report a release, so this is a low-level hook.
 //! It has a thread of its own, because Windows delays all typing until the hook answers.
 //!
 //! While listening, HoldTheAlt *takes* the shortcut's keys: other apps are told they were let go. Otherwise text typed
@@ -20,6 +20,7 @@ use crate::ui::window::WM_KEY;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static SHORTCUT: AtomicUsize = AtomicUsize::new(0);
+static LANGUAGES: AtomicUsize = AtomicUsize::new(0);
 /// Bits for the keys of `SHORTCUT_KEYS` that are physically held.
 static HELD: AtomicU32 = AtomicU32::new(0);
 /// Bits for those that other apps believe were let go.
@@ -32,6 +33,11 @@ thread_local! {
 pub fn set_shortcut(shortcut: Shortcut) {
     let index = Shortcut::ALL.iter().position(|&s| s == shortcut).unwrap_or(0);
     SHORTCUT.store(index, SeqCst);
+}
+
+/// How many preferred languages Alt and a number switch between.
+pub fn set_languages(count: usize) {
+    LANGUAGES.store(count, SeqCst);
 }
 
 /// Sends shortcut events to `window` until the app ends.
@@ -55,6 +61,11 @@ pub fn take_keys() {
     if HELD.load(SeqCst) == 0 {
         TAKEN.store(0, SeqCst);
     }
+}
+
+/// Call while Alt is held, after hiding a key pressed with it. Or the app in front would see Alt alone and open its menu.
+pub fn keep_menu_closed() {
+    keys::let_go(&[]);
 }
 
 /// Another key turned this into a different shortcut, such as a slow Alt+Tab. Replays it for the app in front.
@@ -97,18 +108,20 @@ fn hides(key: &KBDLLHOOKSTRUCT, pressed: bool) -> bool {
         if pressed && !taken {
             detector.retain_down(|k| k == key.vkCode || keys::is_down(k as u16));
         }
-        let event = detector.key(key.vkCode, pressed);
+        detector.languages = LANGUAGES.load(SeqCst);
+        let event = detector.key(key.vkCode, pressed, key.time);
         let held = SHORTCUT_KEYS.iter().enumerate().filter(|&(_, &k)| detector.is_down(k)).map(|(i, _)| 1 << i).sum();
         HELD.store(held, SeqCst);
 
         let replay = taken && event == Some(KeyEvent::Cancel);
+        let language = event == Some(KeyEvent::Language);
         if let Some(event) = event {
             let extended = key.flags.contains(LLKHF_EXTENDED);
-            let packed = if replay { Key { code: key.vkCode as u16, extended }.pack() } else { 0 };
+            let packed = if replay || language { Key { code: key.vkCode as u16, extended }.pack() } else { 0 };
             let window = HWND(WINDOW.load(SeqCst) as _);
             let _ = unsafe { PostMessageW(Some(window), WM_KEY, WPARAM(event as usize), LPARAM(packed)) };
         }
-        let hidden = taken && (replay || Shortcut::ALL[wanted].uses(key.vkCode));
+        let hidden = language || taken && (replay || Shortcut::ALL[wanted].uses(key.vkCode));
         if hidden && !pressed && held == 0 {
             TAKEN.store(0, SeqCst);
         }
@@ -117,5 +130,7 @@ fn hides(key: &KBDLLHOOKSTRUCT, pressed: bool) -> bool {
 }
 
 pub(crate) fn decode(value: usize) -> Option<KeyEvent> {
-    [KeyEvent::Press, KeyEvent::Release, KeyEvent::Cancel, KeyEvent::Input].into_iter().find(|&e| e as usize == value)
+    [KeyEvent::Press, KeyEvent::Release, KeyEvent::DoubleTap, KeyEvent::Cancel, KeyEvent::Language, KeyEvent::Input]
+        .into_iter()
+        .find(|&e| e as usize == value)
 }

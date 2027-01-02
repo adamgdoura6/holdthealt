@@ -15,7 +15,11 @@ mod web;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Change {
+    /// Instead of the one in use.
     Language(usize),
+    AddLanguage(usize),
+    /// A place in [`Form::preferred`].
+    SwitchLanguage(usize),
     Microphone(usize),
     Shortcut(usize),
     LiveWords(bool),
@@ -44,6 +48,8 @@ pub struct Status {
 pub struct Form {
     pub status: Status,
     pub language: List,
+    /// The preferred languages, as places in the list.
+    pub preferred: Vec<usize>,
     /// For each language, its code.
     pub codes: Vec<&'static str>,
     /// For each language, how much there is to download, if anything.

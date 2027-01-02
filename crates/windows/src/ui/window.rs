@@ -1,7 +1,7 @@
 //! The app's hidden window and message loop.
 use std::{cell::RefCell, collections::VecDeque, ops::ControlFlow, sync::OnceLock};
 
-use holdthealt_core::shortcut::KeyEvent;
+use holdthealt_core::shortcut::{KeyEvent, language_slot};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -28,6 +28,8 @@ pub(crate) const CLASS: PCWSTR = w!("HoldTheAlt");
 pub enum Event {
     /// With the key to replay, if a cancelled shortcut was hidden from the app in front.
     Key(KeyEvent, Option<Key>),
+    /// Alt and a number: switch to this one of the preferred languages.
+    Language(usize),
     /// A mouse button, only while [`Window::watch_mouse`] is on.
     Click,
     /// The tray icon was right-clicked.
@@ -145,7 +147,10 @@ impl Window {
 
 unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let event = match message {
-        WM_KEY => keyboard::decode(wparam.0).map(|e| Event::Key(e, Key::unpack(lparam.0))),
+        WM_KEY => match (keyboard::decode(wparam.0), Key::unpack(lparam.0)) {
+            (Some(KeyEvent::Language), key) => key.and_then(|k| language_slot(k.code.into())).map(Event::Language),
+            (event, key) => event.map(|e| Event::Key(e, key)),
+        },
         WM_TRAY => match lparam.0 as u32 & 0xFFFF {
             WM_LBUTTONUP => Some(Event::OpenSettings),
             WM_RBUTTONUP => Some(Event::Tray),

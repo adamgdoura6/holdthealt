@@ -13,7 +13,7 @@ use holdthealt_core::{
     live::LiveText,
     session::{Outcome, Session, State},
     settings::Settings,
-    shortcut::{KeyEvent, Shortcut},
+    shortcut::{BETWEEN_TAPS_MS, KeyEvent, Shortcut},
     sounds::Cue,
     text::{
         edit::{Edit, still_there},
@@ -48,6 +48,7 @@ const END_JOINING: usize = 3;
 const HELD: usize = 4;
 const CHOOSE_LANGUAGE: usize = 5;
 const PROGRESS: usize = 6;
+const HIDE_NAME: usize = 7;
 
 /// Long enough for a slow app to read the clipboard after Ctrl+V.
 const RESTORE_AFTER_MS: u32 = 700;
@@ -57,8 +58,14 @@ const JOIN_WITHIN_MS: u32 = 60_000;
 const MOST_ERASED_LIVE: usize = 40;
 /// Arrow keys pass through many languages on the way to one, and each could start a download.
 const CHOOSE_LANGUAGE_AFTER_MS: u32 = 700;
+/// How long the name of a language stays on screen after switching to it.
+const NAME_MS: u32 = 1200;
 /// How long to wait for the shortcut's own keys to be let go before pasting.
 const KEYS_UP_WITHIN: Duration = Duration::from_secs(2);
+/// A double tap opens and closes the menu of the app in front. Its text field needs a moment to get the caret back.
+const MENU_CLOSES_WITHIN: Duration = Duration::from_millis(100);
+/// Someone may tap twice to stop, too. The second tap must not start again.
+const STOPPED_JUST_NOW: Duration = Duration::from_millis(BETWEEN_TAPS_MS as u64 + 200);
 
 #[derive(Clone)]
 enum Choice {
@@ -79,6 +86,8 @@ struct Listening {
     /// Sending on it asks for the final text; dropping it drops the dictation.
     done: Sender<()>,
     since: Instant,
+    /// Started by a double tap: goes on until the shortcut is pressed again.
+    hands_free: bool,
 }
 
 struct Finished {
@@ -113,6 +122,8 @@ struct App {
     /// The shortcut is down, but not yet for long enough to start listening.
     holding: bool,
     listening: Option<Listening>,
+    /// When the shortcut last ended a hands-free dictation.
+    stopped: Option<Instant>,
     finished: Option<Finished>,
     typed: Typed,
     borrowed: Option<Borrowed>,
@@ -131,6 +142,7 @@ pub fn run(background: bool) -> Result<(), String> {
     let chosen = std::mem::replace(&mut settings.language, languages::DEFAULT.into());
     let (outbox, replies) = Outbox::new(window.waker());
     keyboard::set_shortcut(settings.shortcut);
+    keyboard::set_languages(settings.languages.len());
     keyboard::watch(window.0, |e| {
         files::log(&format!("keyboard hook failed: {e}"));
         system::error("HoldTheAlt could not listen for its shortcut.");
@@ -148,6 +160,7 @@ pub fn run(background: bool) -> Result<(), String> {
         session: Session::default(),
         holding: false,
         listening: None,
+        stopped: None,
         finished: None,
         typed: Typed::default(),
         borrowed: None,
@@ -190,13 +203,17 @@ impl App {
         match event {
             Event::Key(KeyEvent::Press, _) => self.press(),
             Event::Key(KeyEvent::Release, _) => self.release(),
+            Event::Key(KeyEvent::DoubleTap, _) => self.double_tap(),
             Event::Key(KeyEvent::Cancel, replay) => self.cancel(replay),
             Event::Key(KeyEvent::Input, _) => self.session.input(),
+            Event::Key(KeyEvent::Language, _) => {}
+            Event::Language(slot) => self.language_key(slot),
             Event::Click => self.click(),
             Event::Timer(FRAME) => self.frame(),
             Event::Timer(HELD) => {
                 if self.stop_holding() {
-                    self.listen();
+                    keyboard::take_keys();
+                    self.listen(Duration::ZERO);
                 }
             }
             Event::Timer(RESTORE_CLIPBOARD) => self.give_clipboard_back(),
@@ -213,9 +230,13 @@ impl App {
             Event::Timer(CHOOSE_LANGUAGE) => {
                 self.window.stop_timer(CHOOSE_LANGUAGE);
                 if let Some(language) = self.picked.take() {
-                    self.choose_language(language);
-                    self.save_settings();
-                    self.refresh_settings();
+                    self.pick_language(language, false);
+                }
+            }
+            Event::Timer(HIDE_NAME) => {
+                self.window.stop_timer(HIDE_NAME);
+                if self.listening.is_none() {
+                    self.say("");
                 }
             }
             Event::Timer(PROGRESS) => {
@@ -245,7 +266,9 @@ impl App {
                 if !files::settings().exists() {
                     self.save_settings();
                     let shortcut = self.settings.shortcut.label();
-                    self.tray.notify(&format!("Ready. Hold {shortcut}, speak, then let go."));
+                    self.tray.notify(&format!(
+                        "Ready. Hold {shortcut}, speak, then let go. Or tap it twice to talk hands-free."
+                    ));
                 }
             }
             Reply::Unusable(language) => {
@@ -288,12 +311,39 @@ impl App {
     }
 
     fn press(&mut self) {
+        if self.listening.as_ref().is_some_and(|l| l.hands_free) {
+            // Or this tap would open a menu, and the text would go there.
+            keyboard::take_keys();
+            self.stopped = Some(Instant::now());
+            return self.finish();
+        }
+        if self.stopped_just_now() {
+            return keyboard::take_keys();
+        }
         let hold = self.settings.shortcut.hold();
         if hold.is_zero() {
-            return self.listen();
+            keyboard::take_keys();
+            return self.listen(Duration::ZERO);
         }
         self.holding = true;
         self.window.start_timer(HELD, hold.as_millis() as u32);
+    }
+
+    fn stopped_just_now(&self) -> bool {
+        self.stopped.is_some_and(|s| s.elapsed() < STOPPED_JUST_NOW)
+    }
+
+    /// Keeps listening with nothing held.
+    fn double_tap(&mut self) {
+        if self.stop_holding() {
+            // Other apps saw both taps.
+            self.session.input();
+            self.listen(MENU_CLOSES_WITHIN);
+        }
+        // Shortcuts that need no holding were already listening.
+        if let Some(listening) = &mut self.listening {
+            listening.hands_free = true;
+        }
     }
 
     /// Whether the shortcut was still waiting to be held long enough.
@@ -302,8 +352,8 @@ impl App {
         std::mem::take(&mut self.holding)
     }
 
-    fn listen(&mut self) {
-        keyboard::take_keys();
+    /// Looks for the caret after `settle`.
+    fn listen(&mut self, settle: Duration) {
         if !self.ready {
             return self.tray.notify("Still starting. Try again in a moment.");
         }
@@ -312,10 +362,13 @@ impl App {
         }
         self.typed = Typed::default();
         let (send, field) = mpsc::channel();
-        thread::spawn(move || send.send(caret::read()));
+        thread::spawn(move || {
+            thread::sleep(settle);
+            send.send(caret::read())
+        });
         let recording = Recording::start(self.settings.microphone.clone());
         let (done, wait) = mpsc::channel();
-        self.listening = Some(Listening { meter: recording.meter(), done, since: Instant::now() });
+        self.listening = Some(Listening { meter: recording.meter(), done, since: Instant::now(), hands_free: false });
         let vocabulary = fs::read_to_string(files::vocabulary()).unwrap_or_default();
         let _ = self.orders.send(Order::Dictate(Job {
             id: self.session.id(),
@@ -326,6 +379,8 @@ impl App {
             live: self.settings.live_words,
             done: wait,
         }));
+        self.window.stop_timer(HIDE_NAME);
+        self.say("");
         self.window.stop_timer(END_JOINING);
         self.window.watch_mouse(true);
         self.cue(Cue::Start);
@@ -340,6 +395,11 @@ impl App {
             // Only a tap, which may have moved to a menu.
             return self.session.input();
         }
+        self.finish();
+    }
+
+    /// Stops listening and asks for the final text.
+    fn finish(&mut self) {
         let Some(listening) = self.listening.take() else { return };
         if self.session.release(listening.since.elapsed().as_secs_f32()).is_none() {
             return self.end();
@@ -371,6 +431,24 @@ impl App {
         } else {
             self.session.input();
         }
+    }
+
+    /// Alt and a number. Alt has already ended a hands-free dictation, whose text still arrives in its own language.
+    fn language_key(&mut self, slot: usize) {
+        keyboard::keep_menu_closed();
+        self.stop_holding();
+        if self.listening.is_some() {
+            self.cancel(None);
+        }
+        let Some(language) = self.switch_language(slot) else { return };
+        if !self.capsule.visible()
+            && let Err(e) = self.indicator.place()
+        {
+            files::log(&format!("indicator: {e}"));
+        }
+        let here = files::model(&language.pack.file()).exists();
+        self.say(&if here { language.name.into() } else { format!("Downloading {}", language.name) });
+        self.window.start_timer(HIDE_NAME, NAME_MS);
     }
 
     /// Closes the capsule and its words, and keeps joining possible for a while.
@@ -475,6 +553,9 @@ impl App {
         if self.listening.as_ref().is_some_and(|l| l.meter.failed()) {
             self.microphone_failed();
         }
+        if self.listening.as_ref().is_some_and(|l| l.since.elapsed() >= microphone::LONGEST) {
+            self.finish();
+        }
         let level = self.listening.as_ref().map_or(0.0, |l| capsule::level(l.meter.loudness()));
         let elapsed = self.frame_at.elapsed().as_secs_f32().min(0.1);
         self.frame_at = Instant::now();
@@ -514,6 +595,36 @@ impl App {
         if self.downloads.want(language) {
             self.tray.notify(&format!("Downloading {} ({}).", language.name, megabytes(language)));
         }
+    }
+
+    /// The one in use, or on its way.
+    fn current_language(&self) -> &str {
+        self.downloads.wanted().map_or(&self.settings.language, |l| l.code)
+    }
+
+    /// The user chose this one from the whole list.
+    fn pick_language(&mut self, language: Language, add: bool) {
+        let current = self.current_language().to_string();
+        self.settings.prefer(language.code, &current, add);
+        keyboard::set_languages(self.settings.languages.len());
+        self.use_language(language);
+    }
+
+    /// Switches to one of the preferred languages.
+    fn switch_language(&mut self, slot: usize) -> Option<Language> {
+        let language = languages::find(self.settings.languages.get(slot)?)?;
+        if language.code != self.current_language() {
+            self.use_language(language);
+        }
+        Some(language)
+    }
+
+    fn use_language(&mut self, language: Language) {
+        self.window.stop_timer(CHOOSE_LANGUAGE);
+        self.picked = None;
+        self.choose_language(language);
+        self.save_settings();
+        self.refresh_settings();
     }
 
     fn use_included(&mut self) {
@@ -560,16 +671,16 @@ impl App {
     fn form(&mut self) -> Form {
         let all = languages::all();
         let s = &self.settings;
-        let language = self.downloads.wanted().map_or(s.language.as_str(), |l| l.code);
+        let language = self.current_language().to_string();
+        let place = |code: &str| all.iter().position(|l| l.code == code);
+        let preferred = s.languages.iter().filter_map(|code| place(code)).collect();
         let size = |l: &Language| (!files::model(&l.pack.file()).exists()).then(|| megabytes(*l));
         let devices = microphone::devices().unwrap_or_default();
         self.microphones = [None].into_iter().chain(devices.iter().map(|d| Some(d.id.clone()))).collect();
         Form {
             status: self.status(),
-            language: List {
-                labels: all.iter().map(|l| l.name.into()).collect(),
-                chosen: all.iter().position(|l| l.code == language),
-            },
+            language: List { labels: all.iter().map(|l| l.name.into()).collect(), chosen: place(&language) },
+            preferred,
             codes: all.iter().map(|l| l.code).collect(),
             downloads: all.iter().map(size).collect(),
             microphone: List {
@@ -591,7 +702,7 @@ impl App {
         let text = match progress {
             Some((name, percent)) => format!("Downloading {name}, {percent}%"),
             None if !self.ready => "Starting".into(),
-            None => format!("Hold {}, speak, then let go.", self.settings.shortcut.label()),
+            None => format!("Hold {}, or tap it twice, and speak.", self.settings.shortcut.label()),
         };
         Status { text, percent: progress.map(|(_, percent)| percent), idle: self.ready && progress.is_none() }
     }
@@ -601,6 +712,16 @@ impl App {
             Change::Language(i) => {
                 self.picked = languages::all().get(i).copied();
                 return self.window.start_timer(CHOOSE_LANGUAGE, CHOOSE_LANGUAGE_AFTER_MS);
+            }
+            Change::AddLanguage(i) => {
+                if let Some(&language) = languages::all().get(i) {
+                    self.pick_language(language, true);
+                }
+                return;
+            }
+            Change::SwitchLanguage(i) => {
+                self.switch_language(i);
+                return;
             }
             Change::Microphone(i) => self.microphones.get(i).cloned().map(Choice::Microphone),
             Change::Shortcut(i) => Shortcut::ALL.get(i).copied().map(Choice::Shortcut),
@@ -685,7 +806,7 @@ impl App {
                     files::log(&format!("start with Windows: {e}"));
                 }
             }
-            Choice::Language(language) => self.choose_language(language),
+            Choice::Language(language) => self.pick_language(language, false),
             Choice::Microphone(id) => self.settings.microphone = id,
             Choice::LiveWords => self.settings.live_words = !self.settings.live_words,
             Choice::Sounds => self.settings.sounds = !self.settings.sounds,

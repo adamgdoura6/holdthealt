@@ -24,7 +24,8 @@ use windows::{
 
 /// People often let go of the shortcut on their last syllable.
 const TAIL: Duration = Duration::from_millis(120);
-const LONGEST_SECONDS: usize = 600;
+/// A recording takes in nothing after this.
+pub const LONGEST: Duration = Duration::from_secs(600);
 
 pub struct Device {
     pub id: String,
@@ -140,7 +141,7 @@ fn record(device: Option<String>, shared: &Shared) -> Result<()> {
         client.Start()?;
         let mut count = 0;
         let mut new = Vec::new();
-        while !shared.stop.load(Ordering::Relaxed) && count < SAMPLE_RATE * LONGEST_SECONDS {
+        while !shared.stop.load(Ordering::Relaxed) && count < SAMPLE_RATE * LONGEST.as_secs() as usize {
             WaitForSingleObject(ready.0, 100);
             drain(&capture, &mut new)?;
             if !new.is_empty() {

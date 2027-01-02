@@ -16,6 +16,7 @@ h1{margin:0;font:700 38px/1.05 "Segoe UI Variable Display","Segoe UI",system-ui,
 #big{align-self:center;margin:auto 0;width:212px;height:148px;padding:0 0 14px;border:0;border-radius:22px;background:#111;}
 #big span{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;height:134px;padding:18px 22px;border:3px solid #111;border-radius:22px 22px 18px 18px;background:#fff;font-weight:600;font-size:34px;line-height:1;transition:transform .07s}#big.on span{transform:translateY(10px)}
 #big svg{width:104px;height:26px;opacity:0;transition:opacity .12s}#big.on svg{opacity:1}#big rect{fill:#000}#big path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}
+.slots{display:flex;gap:8px;margin:-6px 0 16px}.slots button{flex:1 1 0;min-height:48px;padding:4px 12px;border:2px solid #111;border-radius:10px;background:none;font-weight:600;font-size:15px;line-height:1.25;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.slots small{display:block;font-weight:400;font-size:13px}.slots [aria-pressed=true]{background:#111;color:#fff}
 .keys{display:flex;gap:8px;margin-top:8px}.keys button{flex:1 1 auto;min-height:44px;padding:0 10px;border:2px solid #111;border-radius:10px;background:none;font-weight:600;font-size:15px;white-space:nowrap;cursor:pointer}.keys [aria-checked=true]{background:#111;color:#fff}
 .set{background:#fff;overflow-y:auto;padding:22px 32px 24px;display:flex;flex-direction:column}
 .row{position:relative;margin-bottom:16px}.row>b{display:block;margin-bottom:6px}
@@ -37,13 +38,14 @@ li.marked,#mics li:hover{background:#ffd43b}li[aria-selected=true]{background:#1
 <main aria-label="HoldTheAlt settings window">
 <div class="sides">
 <section class="sun">
-<h1 id="title">Hold Alt and talk.</h1><p id="status" role="status">Let go, and your words are typed.</p>
+<h1 id="title">Hold Alt and talk.</h1><p id="status" role="status">Let go to finish. Or tap twice to talk hands-free, and once more to stop.</p>
 <div id="big" aria-hidden="true"><span><svg viewBox="-54 -13 108 26" aria-hidden="true"><rect x="-54" y="-13" width="108" height="26" rx="13"/><path id="wave" d="M-44 0H44"/></svg><em id="cap" style="font-style:normal">Alt</em></span></div>
 <div class="keys" id="keys" role="radiogroup" aria-label="Key to hold"></div>
 </section>
 <section class="set">
 <div class="row"><b id="l1">I speak</b><button class="drop" id="language" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l1 chosen"><span id="chosen"></span><svg viewBox="0 0 12 8"><path d="M1 1.500l5 5 5-5"/></svg></button><i id="load" hidden></i>
 <div class="panel" id="menu" hidden><input id="find" type="text" role="combobox" aria-expanded="true" aria-controls="list" aria-label="Find a language" placeholder="Find a language" autocomplete="off" spellcheck="false"><ul id="list" role="listbox" aria-label="Languages"></ul><p id="none" hidden style="margin:0;padding:14px 16px">No language by that name.</p></div></div>
+<div class="slots" id="slots" role="group" aria-label="Preferred languages"></div>
 <div class="row"><b id="l2">Microphone</b><button class="drop" id="mic" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="l2 micname"><span id="micname">Windows default</span><svg viewBox="0 0 12 8"><path d="M1 1.500l5 5 5-5"/></svg></button><div class="panel" id="mics" hidden><ul role="listbox" aria-label="Microphones"></ul></div></div>
 <label class="switch">Show words while I speak<input type="checkbox" role="switch" checked id="live"></label>
 <label class="switch">Play sounds<input type="checkbox" role="switch" checked id="sounds"></label>
@@ -59,10 +61,10 @@ li.marked,#mics li:hover{background:#ffd43b}li[aria-selected=true]{background:#1
 <script>
 {
 const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,tell=m=>chrome.webview.postMessage(m);
-let frame=0,menu=null;
+let frame=0,menu=null,adding=false;
 function draw(t){let p='';for(let x=-44;x<=44;x+=2)p+=(p?'L':'M')+x+' '+(still?0:Math.sin(x*.21+t/95)*Math.sin(x*.09-t/160)*8*Math.cos(x/88*Math.PI)).toFixed(2);$('wave').setAttribute('d',p);frame=requestAnimationFrame(draw)}
 function listening(on){$('big').classList.toggle('on',on);cancelAnimationFrame(frame);if(on)frame=requestAnimationFrame(draw)}
-function status({text,percent,idle}){$('status').textContent=idle?'Let go, and your words are typed.':text;$('load').hidden=percent==null;$('load').style.width=`calc(${percent??0}% - 4px)`}
+function status({text,percent,idle}){$('status').textContent=idle?'Let go to finish. Or tap twice to talk hands-free, and once more to stop.':text;$('load').hidden=percent==null;$('load').style.width=`calc(${percent??0}% - 4px)`}
 function keys({labels,chosen}){
   const had=$('keys').contains(document.activeElement),name=(labels[chosen]??'').replace('Left ','');
   $('title').textContent=`Hold ${name} and talk.`;$('cap').textContent=name;$('cap').style.fontSize=name.length>4?'25px':'';
@@ -81,13 +83,26 @@ addEventListener('pointerdown',e=>{if(!$('mic').parentElement.contains(e.target)
 const ticks={live:'live_words',sounds:'sounds',start:'start_with_windows'};
 for(const id in ticks)$(id).onchange=()=>tell({[ticks[id]]:$(id).checked});
 $('words').onclick=()=>tell('vocabulary');
+function slots({preferred,language}){
+  const box=$('slots'),had=[...box.children].indexOf(document.activeElement);
+  box.replaceChildren(...[...preferred,null].slice(0,3).map((l,i)=>{
+    const b=document.createElement('button'),key=document.createElement('small');
+    key.textContent=l==null?'Switch with Alt + '+(i+1):'Alt + '+(i+1);b.append(key,l==null?'Add a language':language.labels[l]);
+    if(l==null)b.onclick=()=>{if($('menu').hidden)$('language').click();adding=true};
+    else{b.ariaPressed=l===language.chosen;b.title=language.labels[l];b.onclick=()=>tell({switch_language:i})}
+    return b}));
+  box.children[had]?.focus();
+}
+// Opened from its own button, the list replaces the language in use.
+for(const e of ['pointerdown','keydown'])$('language').addEventListener(e,()=>adding=false);
 function form(f){
+  slots(f);
   status(f.status);keys(f.shortcut);if($('mics').hidden)mics(f.microphone);
   for(const id in ticks)$(id).checked=f[ticks[id]];
   const code=f.codes[f.language.chosen]??'en';
   if(menu)return menu.select(code);
   window.LANGUAGES=f.codes.map((code,i)=>({code,name:f.language.labels[i]}));
-  menu=languageMenu({button:$('language'),panel:$('menu'),search:$('find'),list:$('list'),nothing:$('none'),start:code,changed:l=>tell({language:f.codes.indexOf(l.code)})});
+  menu=languageMenu({button:$('language'),panel:$('menu'),search:$('find'),list:$('list'),nothing:$('none'),start:code,changed:l=>{const i=f.codes.indexOf(l.code);tell(adding?{add_language:i}:{language:i});adding=false}});
   $('language').focus({focusVisible:false});
 }
 chrome.webview.addEventListener('message',({data:d})=>{if(d.form)form(d.form);if(d.status)status(d.status);if(d.listening!=null)listening(d.listening)});

@@ -21,7 +21,7 @@ static PAGE: LazyLock<String> = LazyLock::new(|| {
     include_str!("page.html").replace("/* language menu */", include_str!("../../../../../site/languages.js"))
 });
 const WIDTH: i32 = 820;
-const HEIGHT: i32 = 500;
+const HEIGHT: i32 = 530;
 /// Blue, green, red.
 const YELLOW: COLORREF = COLORREF(0x3BD4FF);
 const BLACK: COLORREF = COLORREF(0x111111);
